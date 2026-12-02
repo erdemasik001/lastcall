@@ -26,17 +26,22 @@ export interface WaitForLogOpts {
   timeoutMs: number;
 }
 
-/** Block timestamp plus the non-standard `timestampMs` field when the RPC provides it. */
+/**
+ * Block timestamp plus the non-standard `timestampMs` field when the RPC provides it.
+ * Retries briefly: load-balanced public RPCs may serve a node that has not seen the block yet.
+ */
 export async function getBlockTimes(
   client: PublicClient,
   blockNumber: bigint,
 ): Promise<{ timestamp: bigint; timestampMs?: bigint }> {
-  const raw = (await client.request({
-    method: 'eth_getBlockByNumber',
-    params: [`0x${blockNumber.toString(16)}`, false],
-  })) as { timestamp: string; timestampMs?: string } | null;
-  if (!raw) throw new Error(`block ${blockNumber} not found`);
-  return { timestamp: BigInt(raw.timestamp), timestampMs: raw.timestampMs ? BigInt(raw.timestampMs) : undefined };
+  for (let attempt = 0; ; attempt++) {
+    const raw = (await client
+      .request({ method: 'eth_getBlockByNumber', params: [`0x${blockNumber.toString(16)}`, false] })
+      .catch(() => null)) as { timestamp: string; timestampMs?: string } | null;
+    if (raw) return { timestamp: BigInt(raw.timestamp), timestampMs: raw.timestampMs ? BigInt(raw.timestampMs) : undefined };
+    if (attempt >= 20) throw new Error(`block ${blockNumber} not found after retries`);
+    await sleep(250);
+  }
 }
 
 export class WatchTimeout extends Error {

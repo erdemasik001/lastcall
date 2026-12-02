@@ -10,7 +10,11 @@
     "probe:blocktime": "tsx scripts/probe-blocktime.ts",
     "probe:loop": "tsx scripts/probe-loop.ts",
     "balances": "tsx scripts/balances.ts",
-    "deploy:probe": "./script/deploy-probe.sh"
+    "deploy:probe": "./script/deploy-probe.sh",
+    "deploy": "./script/deploy.sh",
+    "health": "tsx scripts/health.ts",
+    "fund-wallets": "tsx scripts/fund-wallets.ts",
+    "round": "tsx scripts/round.ts"
   },
   "dependencies": {
     "dotenv": "^18.0.10",

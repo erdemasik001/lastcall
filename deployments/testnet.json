@@ -1,0 +1,27 @@
+{
+  "baseSepolia": {
+    "chainId": 84532,
+    "usdc": "0x4ff80044bB6601234bdE10b2db0DA0E094329141",
+    "usdcTx": "0x8c9ffdabf3b25023c3284f717f729f6b97f2de547774053dd6704a1c8ba00fcb",
+    "oracle": "0x35a525da16F0f979953d0aa7acd43C0a4d7D3FFe",
+    "oracleTx": "0xa05c3ae08e71e4f8ae6d5056b7514cfa2d46aa029a5fc66b72672b3550336b32",
+    "market": "0x72e0BF22cFA94fE2232e6e809ee07E32C8ee7904",
+    "marketTx": "0x41403d40791cf0d0fe2f6d06e73741e3e0769746b863bd9e355c12ba62f04a3d"
+  },
+  "unichainSepolia": {
+    "chainId": 1301,
+    "usdc": "0xb78513046E366b16c63C17432a1336C5aD251de8",
+    "usdcTx": "0x93e62147b660e5bf3a101c5abbdf9a6c65ec5c83d1f939ef1525e94b839f9095",
+    "oracle": "0xC7D9AE7A6De5F178C19e8A2A9Fe708A5892a50D2",
+    "oracleTx": "0xbdd1c0c7104ba5a679f9965ec710a08ce43501cb1f36e54d8cb6ecd67ecde5d5",
+    "market": "0xde3E1b946b55E0712be03cE10DaCecEa4968b4A5",
+    "marketTx": "0xd3c54d4e080e49aa3c78349f04e6059a881f918fc1c2b2c6e00ae95f9074e5f0"
+  },
+  "lasna": {
+    "chainId": 5318007,
+    "reactive": "0xde3E1b946b55E0712be03cE10DaCecEa4968b4A5",
+    "reactiveTx": "0x4691cc8fb40d380b1a9db0c857249d3a61237f62c70c204b4e8f10ae2557a8fe"
+  },
+  "deployedAt": "2026-12-02T01:00:53Z",
+  "commit": "b45edb6"
+}

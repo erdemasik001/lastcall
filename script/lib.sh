@@ -46,27 +46,55 @@ json_set() {
   jq --arg v "$3" "$2 = \$v" "$1" > "$tmp" && mv "$tmp" "$1"
 }
 
-# deploy <rpc> <path:Contract> [forge create args...]  → prints forge's JSON line ({deployer,deployedTo,transactionHash})
-# Put --constructor-args LAST in the extra args.
+# deploy <rpc> <path:Contract> [forge create args...]  → prints forge's JSON ({deployer,deployedTo,transactionHash})
+# Put --constructor-args LAST in the extra args. Retries only on "nonce too low" (load-balanced public RPCs can
+# return a stale nonce right after the previous tx); that error means nothing was broadcast, so a retry is safe.
 deploy() {
-  local rpc="$1" id="$2" out errf
+  local rpc="$1" id="$2" out errf attempt
   shift 2
   errf="$(mktemp)"
-  if ! out="$(forge create "$id" --rpc-url "$rpc" --mnemonic "$MNEMONIC" --mnemonic-index 0 \
-    ${BROADCAST_FLAG---broadcast} --json "$@" 2>"$errf")"; then
-    grep -v '^warning\|^ *[│╭╰├┃┏┗]\|^ *$' "$errf" >&2 || cat "$errf" >&2
-    rm -f "$errf"
-    return 1
-  fi
+  for attempt in 1 2 3 4; do
+    if out="$(forge create "$id" --rpc-url "$rpc" --mnemonic "$MNEMONIC" --mnemonic-index 0 \
+      ${BROADCAST_FLAG---broadcast} --json "$@" 2>"$errf")"; then
+      rm -f "$errf"
+      out="$(printf '%s' "$out" | jq -ce 'select(.deployedTo != null)' | tail -1)"
+      [[ "$(jq -r .deployedTo <<<"$out")" =~ ^0x[0-9a-fA-F]{40}$ ]] || { echo "deploy $id: no address in output" >&2; return 1; }
+      printf '%s' "$out"
+      return 0
+    fi
+    if grep -qi 'nonce too low' "$errf" && [[ $attempt -lt 4 ]]; then
+      echo "deploy $id: stale nonce from RPC, retrying in 3s (attempt $attempt)" >&2
+      sleep 3
+      continue
+    fi
+    break
+  done
+  grep -v '^warning\|^ *[│╭╰├┃┏┗]\|^ *$' "$errf" >&2 || cat "$errf" >&2
   rm -f "$errf"
-  printf '%s' "$out" | jq -ce 'select(.deployedTo != null)' | tail -1
+  return 1
 }
 
-# send <rpc> <to> <sig> [args...]  → prints tx hash
+# send <rpc> <to> <sig> [args...]  → prints tx hash; fails on revert. Same "nonce too low" retry as deploy().
 send() {
-  local rpc="$1"
+  local rpc="$1" out errf attempt
   shift
-  cast send "$@" --rpc-url "$rpc" --mnemonic "$MNEMONIC" --mnemonic-index 0 --json | jq -r .transactionHash
+  errf="$(mktemp)"
+  for attempt in 1 2 3 4; do
+    if out="$(cast send "$@" --rpc-url "$rpc" --mnemonic "$MNEMONIC" --mnemonic-index 0 --json 2>"$errf")"; then
+      rm -f "$errf"
+      [[ "$(jq -r .status <<<"$out")" == "0x1" ]] || { echo "send $*: reverted" >&2; return 1; }
+      jq -r .transactionHash <<<"$out"
+      return 0
+    fi
+    if grep -qi 'nonce too low' "$errf" && [[ $attempt -lt 4 ]]; then
+      sleep 3
+      continue
+    fi
+    break
+  done
+  cat "$errf" >&2
+  rm -f "$errf"
+  return 1
 }
 
 log() { printf '\033[2m%s\033[0m %s\n' "$(date +%H:%M:%S)" "$*"; }

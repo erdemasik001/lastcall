@@ -1,0 +1,107 @@
+{
+  "marketId": "0x306a43a225f67df0b8c9beb17723662628fdc8d0b68cf5e917ec77ad826859cd",
+  "delta": 5,
+  "voidEnabled": true,
+  "lateBet": {
+    "hash": "0x82983a82c617a344c461e66ebee61d76b9cb1b09c27db04a107da45e0b882929",
+    "ts": "1796173440"
+  },
+  "cutoff": {
+    "suspendAt": "1796173443",
+    "resolveAt": "1796173451"
+  },
+  "voided": {
+    "count": 1,
+    "amount": "5000000000"
+  },
+  "loops": [
+    {
+      "kind": 1,
+      "marketId": "0x306a43a225f67df0b8c9beb17723662628fdc8d0b68cf5e917ec77ad826859cd",
+      "sentWallMs": 1796173442271,
+      "origin": {
+        "chain": "base",
+        "block": "66257872",
+        "ts": "1796173443",
+        "tsMs": "1796173443200",
+        "wallMs": 1796173443328,
+        "txHash": "0x7fde987a7c55e41fa9063cbad01c4f939c5eed6d8c7d5a8424ca3864a3bcbcbe"
+      },
+      "lasna": {
+        "chain": "lasna",
+        "block": "9736637",
+        "ts": "1796173442",
+        "wallMs": 1796173443957,
+        "txHash": "0x359c76dbea5d6f8f5de858518cffcd3295a9a1f0668fdf0ba92a2a79a2330d33"
+      },
+      "dest": {
+        "chain": "uni",
+        "block": "69321017",
+        "ts": "1796173445",
+        "wallMs": 1796173446610,
+        "txHash": "0x67d6cba9734e48e42666a9b1c530225299e2f620dceb911591e6ee5ec6f0f29b"
+      },
+      "leg1": -1,
+      "windowChainS": 2,
+      "windowWallMs": 3282,
+      "leg2": 3,
+      "exposedBlocks": 2
+    },
+    {
+      "kind": 2,
+      "marketId": "0x306a43a225f67df0b8c9beb17723662628fdc8d0b68cf5e917ec77ad826859cd",
+      "sentWallMs": 1796173450157,
+      "origin": {
+        "chain": "base",
+        "block": "66257914",
+        "ts": "1796173451",
+        "tsMs": "1796173451600",
+        "wallMs": 1796173451980,
+        "txHash": "0xc0870efc3f86d717125e22130b5730a5ccd037b34dee020d6e6846d637bb594b"
+      },
+      "lasna": {
+        "chain": "lasna",
+        "block": "9736645",
+        "ts": "1796173451",
+        "wallMs": 1796173453016,
+        "txHash": "0xc9917ef216798daadcce8a912b2a5347dec77b45f55da0590ce673a94c068548"
+      },
+      "dest": {
+        "chain": "uni",
+        "block": "69321026",
+        "ts": "1796173454",
+        "wallMs": 1796173455687,
+        "txHash": "0x8c2ff162fb467f79321d41f95eabd61a26fb7e04cf26c1f4bb7f51b7a2f6eeba"
+      },
+      "leg1": 0,
+      "windowChainS": 3,
+      "windowWallMs": 3707,
+      "leg2": 3,
+      "exposedBlocks": 3
+    }
+  ],
+  "claims": {
+    "alice": {
+      "stake": "3000",
+      "payout": "5000",
+      "refund": "0",
+      "pnl": "2000",
+      "tx": "0x4079c892f50d1689a668a234ef04eb860859f89aa98bee182d1965b53fe26497"
+    },
+    "bob": {
+      "stake": "2000",
+      "payout": "0",
+      "refund": "0",
+      "pnl": "-2000",
+      "tx": "0x6b1a9fdba0bcdc47a529f6794027d5e45e48b47102960c666e8f563e2f5dc836"
+    },
+    "sniper": {
+      "stake": "5000",
+      "payout": "5000",
+      "refund": "5000",
+      "pnl": "0",
+      "tx": "0x46d1e70c5b420b7b1ff17fe2d1f7d8fd14d5e424caf0524cb064d9e980f6681d"
+    }
+  },
+  "at": "2026-12-02T01:04:23.564Z"
+}

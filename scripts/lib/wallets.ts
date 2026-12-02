@@ -1,4 +1,4 @@
-import { createWalletClient, http, type Account, type WalletClient } from 'viem';
+import { createWalletClient, http, nonceManager, type Account, type WalletClient } from 'viem';
 import { mnemonicToAccount } from 'viem/accounts';
 import { CHAINS, type ChainKey } from './chains.js';
 import { requireEnv } from './config.js';
@@ -13,7 +13,8 @@ export function account(role: Role | number): Account {
   const index = typeof role === 'number' ? role : ROLES[role];
   let a = accounts.get(index);
   if (!a) {
-    a = mnemonicToAccount(requireEnv('MNEMONIC'), { addressIndex: index });
+    // nonceManager: sequential txs from one account don't race a lagging RPC's pending nonce.
+    a = mnemonicToAccount(requireEnv('MNEMONIC'), { addressIndex: index, nonceManager });
     accounts.set(index, a);
   }
   return a;
