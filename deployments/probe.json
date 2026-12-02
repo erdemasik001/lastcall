@@ -1,0 +1,19 @@
+{
+  "baseSepolia": {
+    "chainId": 84532,
+    "origin": "0x16684E36Ef87FF1BE025BA666931035c2608CB60",
+    "originTx": "0x516455c2ba2543d2b2f89be8aa108404b28821c044b585af7264f5b949188892",
+    "callback": "0xF100DBba523E3FBbB2057D954f29790d0fB438B1",
+    "callbackTx": "0x37a97598c970fc4bf699288fb5f4e55cc70d010dea7afacfc94ba751cbf94418"
+  },
+  "unichainSepolia": {
+    "chainId": 1301,
+    "callback": "0x16684E36Ef87FF1BE025BA666931035c2608CB60",
+    "callbackTx": "0xf73d8e50b014c82efa4a8a1c04348106dabce0c6642e6f11ec36deef7dcfb1c6"
+  },
+  "lasna": {
+    "chainId": 5318007,
+    "reactive": "0x16684E36Ef87FF1BE025BA666931035c2608CB60",
+    "reactiveTx": "0x54b666e9a2ab93b8f1a6a123ab6c303edba7c26fa4dce43c06dea27a5c871828"
+  }
+}

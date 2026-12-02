@@ -1,5 +1,10 @@
-# Shared helpers for deploy scripts. Source from repo root: `source script/lib.sh`.
+# Shared helpers for deploy scripts. Source from repo root: `source script/lib.sh` (bash only).
 # Never echo MNEMONIC / private keys.
+
+if [ -z "${BASH_VERSION:-}" ]; then
+  echo "script/lib.sh requires bash. From zsh use: bash -c 'source script/lib.sh && load_env && ...'" >&2
+  return 1 2>/dev/null || exit 1
+fi
 
 # Loads .env without `source` (unquoted mnemonics with spaces would break bash). Existing env vars win.
 load_env() {
