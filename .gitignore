@@ -15,3 +15,6 @@ node_modules/
 .DS_Store
 .vscode/
 .idea/
+
+# internal plan (not published)
+LASTCALL_PLAN.md
