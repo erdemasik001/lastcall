@@ -1,0 +1,17 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# foundry
+out/
+cache/
+broadcast/
+
+# node
+node_modules/
+
+# os / editor
+.DS_Store
+.vscode/
+.idea/
