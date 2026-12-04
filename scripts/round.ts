@@ -20,7 +20,7 @@ import { c, log, short } from './lib/log.js';
 import { measureLoop, printLoop, toJson, type LoopResult } from './lib/loop.js';
 import { getBlockTimes } from './lib/watch.js';
 import { sendWrite, waitReceipt, write } from './lib/tx.js';
-import { account, type Role } from './lib/wallets.js';
+import type { Role } from './lib/wallets.js';
 
 const argv = process.argv.slice(2);
 const flag = (n: string) => argv.includes(`--${n}`);
