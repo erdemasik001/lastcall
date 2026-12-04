@@ -48,6 +48,11 @@ https://github.com/erdemasik001/lastcall
 https://youtu.be/dYHb1saWhfg
 ```
 
+**Live monitor**
+```
+https://lastcall-ten.vercel.app
+```
+
 **License:** MIT
 
 ### Description

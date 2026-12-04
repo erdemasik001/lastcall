@@ -1,5 +1,5 @@
 /**
- * Builds the live monitor as a static site in ui-site/ (deployed to GitHub Pages). The page reads the chains
+ * Builds the live monitor as a static site in ui-site/ (deployed to Vercel). The page reads the chains
  * through public RPC endpoints, so no key is involved:
  *
  *   npm run ui:build   →  ui-site/{index.html, style.css, dist/app.js, config.json, results.json}

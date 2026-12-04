@@ -6,6 +6,8 @@ Built for the Reactive Omni Buildathon, track **Every Second Counts**. It runs l
 
 ▶ **[Demo video (2 min)](https://youtu.be/dYHb1saWhfg)**: a sniper beats the keeper, then LastCall voids the same snipe, live on testnet.
 
+▶ **[Live monitor](https://lastcall-ten.vercel.app)**: replays the latest recorded LastCall round from chain logs and shows the three chains' heads live.
+
 | | |
 |---|---|
 | Full loop (Base oracle → Lasna → Unichain mirror closed) | **p50 2.0 s · p95 2.7 s** wall-clock, 2 s chain-side, 100/100 loops delivered |
@@ -198,6 +200,8 @@ A small web UI (no framework, bundled with esbuild) that polls Base, Lasna and U
 
 Open it, then run `npm run round` or `npm run sniper` in another terminal.
 
+A static build is hosted at **https://lastcall-ten.vercel.app**. It reads the chains through public RPC endpoints and, when no market is live, replays the latest recorded M2 round from chain logs. Build it yourself with `npm run ui:build` (output in `ui-site/`).
+
 ## Tests
 
 ```bash
@@ -251,5 +255,6 @@ docs/reports/   phase reports with on-chain evidence
 ## Links
 
 - Demo video (2 min, English subtitles): https://youtu.be/dYHb1saWhfg
+- Live monitor: https://lastcall-ten.vercel.app
 - Team: [erdemasik001](https://github.com/erdemasik001), YTÜ Blockchain Club
 - License: [MIT](LICENSE)
