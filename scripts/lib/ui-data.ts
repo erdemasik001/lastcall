@@ -102,6 +102,13 @@ export async function featuredRound(): Promise<Featured | null> {
   };
 }
 
-export async function uiConfig(rpc: Record<UiChain, string>) {
-  return { deployments: loadDeployments(), roles: uiRoles(), rpc, featured: await featuredRound().catch(() => null) };
+/**
+ * `limits` overrides the UI's eth_getLogs blocks per request (`chunk`; the defaults suit Alchemy's free tier) and
+ * its poll intervals in ms (`pollMs`).
+ */
+export async function uiConfig(
+  rpc: Record<UiChain, string>,
+  limits: { chunk?: Record<UiChain, number>; pollMs?: Record<UiChain, number> } = {},
+) {
+  return { deployments: loadDeployments(), roles: uiRoles(), rpc, ...limits, featured: await featuredRound().catch(() => null) };
 }

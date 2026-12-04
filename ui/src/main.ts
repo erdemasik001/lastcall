@@ -21,12 +21,15 @@ const EXPLORER: Record<ChainKey, string> = {
   uni: 'https://sepolia.uniscan.xyz/tx/',
   lasna: 'https://lasna.reactscan.net/tx/',
 };
-const POLL_MS: Record<ChainKey, number> = { base: 300, uni: 400, lasna: 500 };
+let POLL_MS: Record<ChainKey, number> = { base: 300, uni: 400, lasna: 500 };
 /** Re-scan a few recent blocks every poll: a load-balanced RPC node may index a log a moment late. */
 const OVERLAP: Record<ChainKey, bigint> = { base: 10n, uni: 3n, lasna: 4n };
 const LOOKBACK: Record<ChainKey, bigint> = { base: 60n, uni: 30n, lasna: 120n };
-/** Alchemy's free tier caps eth_getLogs at 10 blocks per request (Unichain); Base reads use the public endpoint. */
-const CHUNK: Record<ChainKey, bigint> = { base: 100n, uni: 10n, lasna: 500n };
+/**
+ * Blocks per eth_getLogs request. Alchemy's free tier caps Unichain at 10 (dev server); the static build serves
+ * larger limits for the public endpoints in config.json, so a page load makes far fewer requests.
+ */
+let CHUNK: Record<ChainKey, bigint> = { base: 100n, uni: 10n, lasna: 500n };
 
 // ---------- state ----------
 interface Seen {
@@ -91,6 +94,7 @@ async function poll(src: Source) {
   const c = clients[src.key];
   const latest = await c.getBlockNumber();
   heads[src.key] = latest;
+  if (src.from !== null && latest < src.from) return; // no new block since the last poll
   if (src.from === null) src.from = latest > LOOKBACK[src.key] ? latest - LOOKBACK[src.key] : 0n;
   const from = src.from > OVERLAP[src.key] ? src.from - OVERLAP[src.key] : 0n;
   const logs: Log[] = [];
@@ -110,6 +114,18 @@ async function poll(src: Source) {
 }
 
 /** Block time in ms: Base RPCs expose timestampMs, the other chains have 1 s timestamps. */
+/** Public RPCs answer 429 when a page load bursts; the replay retries with backoff instead of giving up. */
+async function retry<T>(fn: () => Promise<T>, tries = 8): Promise<T> {
+  for (let i = 0; ; i++) {
+    try {
+      return await fn();
+    } catch (e) {
+      if (i >= tries - 1) throw e;
+      await new Promise((r) => setTimeout(r, Math.min(4000, 400 * 2 ** i)));
+    }
+  }
+}
+
 async function blockMs(key: ChainKey, n: bigint): Promise<number> {
   const b = (await clients[key].request({ method: 'eth_getBlockByNumber', params: [`0x${n.toString(16)}`, false] } as never)) as {
     timestamp: string;
@@ -124,12 +140,12 @@ async function replay(src: Source, f: Featured) {
   const logs: Log[] = [];
   for (let b = lo; b <= hi; b += CHUNK[src.key]) {
     const t = b + CHUNK[src.key] - 1n < hi ? b + CHUNK[src.key] - 1n : hi;
-    logs.push(...((await clients[src.key].getLogs({ address: src.addresses, fromBlock: b, toBlock: t })) as Log[]));
+    logs.push(...((await retry(() => clients[src.key].getLogs({ address: src.addresses, fromBlock: b, toBlock: t }))) as Log[]));
   }
   for (const l of logs) seenLogs.add(`${src.key}:${l.transactionHash}:${l.logIndex}`);
   const decoded = parseEventLogs({ abi: src.abi, logs, strict: false }) as unknown as DecodedLog[];
   const times = new Map<bigint, number>();
-  await Promise.all([...new Set(decoded.map((l) => l.blockNumber))].map(async (n) => times.set(n, await blockMs(src.key, n))));
+  for (const n of new Set(decoded.map((l) => l.blockNumber))) times.set(n, await retry(() => blockMs(src.key, n)));
   for (const l of decoded) handle(src.key, l, times.get(l.blockNumber));
 }
 
@@ -243,7 +259,7 @@ function avatar(addr: string) {
 
 function topbar() {
   const chip = (label: string, k: ChainKey, cls = '') =>
-    `<span class="head-chip"><span class="dot ${heads[k] === undefined ? 'off' : cls}"></span>${label} <b class="mono">${heads[k] === undefined ? '…' : '#' + heads[k]!.toLocaleString('en-US')}</b></span>`;
+    `<span class="head-chip"><span class="dot ${heads[k] === undefined ? 'off' : cls}"></span>${label} <b class="mono" id="head-${k}">…</b></span>`;
   return `<header class="topbar"><div class="container topbar-inner">
     <div class="brand"><span class="brand-mark">${ICON.clock}</span>LastCall</div>
     <span class="faint" style="font-size:14px">live monitor</span>
@@ -286,8 +302,12 @@ function lasnaT(x: Seen & { blockTs?: number }, r?: Report) {
   return d <= 0 ? 'same sec' : `+${d}s`;
 }
 
+/** Rows animate in only the first time they are drawn, so re-renders never replay the entrance animation. */
+const shown = new Set<string>();
+const fresh = (key: string) => (shown.has(key) ? '' : (shown.add(key), ' fresh'));
+
 function evRow(t: string, name: string, k: ChainKey, tx: Hex, cls = '') {
-  return `<div class="ev ${cls}"><span class="t">${t}</span><span class="name">${name}</span>${txLink(k, tx)}</div>`;
+  return `<div class="ev ${cls}${fresh(`${k}:${tx}:${name}`)}"><span class="t">${t}</span><span class="name">${name}</span>${txLink(k, tx)}</div>`;
 }
 
 function flow(m: Market | undefined) {
@@ -360,7 +380,7 @@ function bets(m: Market | undefined) {
       const cl = m.claims.get(b.bettor);
       const pnl = cl ? cl.payout - b.amount : undefined;
       const pnlCell = pnl === undefined ? '<span class="faint">–</span>' : `<span class="${pnl > 0 ? 'pnl-pos' : pnl < 0 ? 'pnl-neg' : 'faint'}">${pnl > 0 ? '+' : ''}${fmt(pnl)}</span>`;
-      return `<tr class="row-new"><td><span class="who">${avatar(b.bettor)}${esc(name)}</span></td>
+      return `<tr class="row${fresh(`bet:${b.tx}:${b.index}`)}"><td><span class="who">${avatar(b.bettor)}${esc(name)}</span></td>
         <td class="${b.side === 1 ? 'side-yes' : 'side-no'}">${b.side === 1 ? 'YES' : 'NO'}</td>
         <td class="num">${fmt(b.amount)}</td><td>${when}</td><td>${status}</td>
         <td class="num">${cl ? fmt(cl.payout) : '<span class="faint">–</span>'}</td><td class="num">${pnlCell}</td>
@@ -417,19 +437,43 @@ function resultsSection() {
 }
 
 const app = document.getElementById('app')!;
-let lastHtml = '';
+const SLOTS = ['topbar', 'hero', 'flow', 'bets', 'results', 'footer'] as const;
+const slots = Object.fromEntries(
+  SLOTS.map((name) => {
+    const el = document.createElement('div');
+    app.appendChild(el);
+    return [name, { el, html: '' }];
+  }),
+) as unknown as Record<(typeof SLOTS)[number], { el: HTMLElement; html: string }>;
+
+/** Each section is replaced only when its own markup changes; the ' fresh' marker does not count as a change. */
+function patch(name: (typeof SLOTS)[number], html: string) {
+  const slot = slots[name];
+  const key = html.replaceAll(' fresh', '');
+  if (key === slot.html) return;
+  slot.el.innerHTML = html;
+  slot.html = key;
+}
+
 function render() {
   const m = current ? markets.get(current) : undefined;
-  const html = topbar() + hero(m) + flow(m) + bets(m) + resultsSection() +
-    `<footer class="container footer"><span>LastCall · Reactive Omni Buildathon · MIT</span><span>github.com/erdemasik001/lastcall</span></footer>`;
-  if (html !== lastHtml) {
-    app.innerHTML = html;
-    lastHtml = html;
+  patch('topbar', topbar());
+  patch('hero', hero(m));
+  patch('flow', flow(m));
+  patch('bets', bets(m));
+  patch('results', resultsSection());
+  patch('footer', `<footer class="container footer"><span>LastCall · Reactive Omni Buildathon · MIT</span><span>github.com/erdemasik001/lastcall</span></footer>`);
+  for (const k of ['base', 'lasna', 'uni'] as ChainKey[]) {
+    const el = document.getElementById(`head-${k}`);
+    const text = heads[k] === undefined ? '…' : '#' + heads[k]!.toLocaleString('en-US');
+    if (el && el.textContent !== text) el.textContent = text;
   }
   tickClock();
 }
 
 const isReplay = (m: Market) => featured !== null && m.id.toLowerCase() === featured.id.toLowerCase() && !!view(m).whistle;
+
+const setText = (el: HTMLElement, t: string) => { if (el.textContent !== t) el.textContent = t; };
 
 /** The big clock: counts live while the home chain has reported and the mirror is still open. */
 function tickClock() {
@@ -446,22 +490,23 @@ function tickClock() {
   if (v?.whistle && !v.close) {
     cls = 'live';
     secs = Math.max(0, Date.now() - whistleMs(v.whistle)) / 1000;
-    label.textContent = 'Stale window · mirror still open';
-    note.textContent = 'Result is public on Base. Unichain is still taking bets.';
+    setText(label, 'Stale window · mirror still open');
+    setText(note, 'Result is public on Base. Unichain is still taking bets.');
   } else if (v?.whistle && v.close) {
     cls = v.close.keeper ? 'keeper' : 'closed';
     secs = Math.max(0, v.close.seen - whistleMs(v.whistle)) / 1000;
-    label.textContent = v.close.keeper ? 'Closed by a keeper after' : 'Closed by Reactive after';
+    setText(label, v.close.keeper ? 'Closed by a keeper after' : 'Closed by Reactive after');
     const chain = v.close.blockTs !== undefined ? ` · ${v.close.blockTs - v.whistle.at} s chain-side` : '';
-    note.textContent = v.close.keeper
+    setText(note, v.close.keeper
       ? `Without Reactive the mirror stayed open${chain}.`
-      : `Base → Lasna → Unichain${chain}${isReplay(m!) ? ' · recorded round' : ''}`;
+      : `Base → Lasna → Unichain${chain}${isReplay(m!) ? ' · recorded round' : ''}`);
   } else {
-    label.textContent = 'Stale window';
-    note.textContent = m ? 'Market open on both chains. Waiting for the oracle on Base.' : 'Waiting for a market.';
+    setText(label, 'Stale window');
+    setText(note, m ? 'Market open on both chains. Waiting for the oracle on Base.' : 'Waiting for a market.');
   }
-  el.className = `clock ${cls}`;
-  value.innerHTML = `${secs.toFixed(3)}<small>s</small>`;
+  if (el.className !== `clock ${cls}`) el.className = `clock ${cls}`;
+  const text = secs.toFixed(3);
+  if (value.firstChild?.textContent !== text) value.innerHTML = `${text}<small>s</small>`;
   bar.style.width = `${Math.min(100, (secs / (cls === 'keeper' || secs > 4 ? 16 : 4)) * 100)}%`;
 }
 
@@ -472,8 +517,12 @@ async function boot() {
     roles: Record<string, string>;
     rpc: Record<ChainKey, string>;
     featured: Featured | null;
+    chunk?: Record<ChainKey, number>;
+    pollMs?: Record<ChainKey, number>;
   };
   roles = cfg.roles;
+  if (cfg.pollMs) POLL_MS = cfg.pollMs;
+  if (cfg.chunk) CHUNK = { base: BigInt(cfg.chunk.base), uni: BigInt(cfg.chunk.uni), lasna: BigInt(cfg.chunk.lasna) };
   clients = { base: client(cfg.rpc.base), uni: client(cfg.rpc.uni), lasna: client(cfg.rpc.lasna) };
   fetch('results.json').then((r) => r.json()).then((r) => ((results = r as Results), render()), () => {});
   const sources: Source[] = [
@@ -499,13 +548,14 @@ async function boot() {
   }
   for (const s of sources) {
     const loop = async () => {
+      let wait = POLL_MS[s.key];
       try {
         await poll(s);
         render();
       } catch {
-        /* transient RPC error: try again next tick */
+        wait = 2000; // transient RPC error or rate limit: back off, then try again
       }
-      setTimeout(loop, POLL_MS[s.key]);
+      setTimeout(loop, wait);
     };
     void loop();
   }

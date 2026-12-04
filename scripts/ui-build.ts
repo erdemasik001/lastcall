@@ -19,6 +19,15 @@ const RPC = {
   uni: process.env.UI_PUBLIC_UNI_RPC || 'https://sepolia.unichain.org',
   lasna: process.env.UI_PUBLIC_LASNA_RPC || 'https://lasna-rpc.rnk.dev/',
 };
+const LIMITS = {
+  /** eth_getLogs block limits of the public endpoints (Base answers 413 at 500 blocks, Unichain 400 at 5000). */
+  chunk: { base: 100, uni: 1000, lasna: 500 },
+  /**
+   * The public Unichain RPC allows a burst of ~16 eth_getLogs, refilled at ~1/s. A log query per 1 s block would
+   * keep that budget empty, so poll it every 1.5 s and leave room for the replay on page load.
+   */
+  pollMs: { base: 300, uni: 1500, lasna: 500 },
+};
 
 async function main() {
   rmSync(OUT, { recursive: true, force: true });
@@ -34,7 +43,7 @@ async function main() {
   });
   copyFileSync(join(UI, 'index.html'), join(OUT, 'index.html'));
   copyFileSync(join(UI, 'style.css'), join(OUT, 'style.css'));
-  const cfg = await uiConfig(RPC);
+  const cfg = await uiConfig(RPC, LIMITS);
   writeFileSync(join(OUT, 'config.json'), JSON.stringify(cfg, null, 1));
   writeFileSync(join(OUT, 'results.json'), JSON.stringify(uiResults(), null, 1));
   writeFileSync(join(OUT, '.nojekyll'), '');
