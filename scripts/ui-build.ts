@@ -1,5 +1,5 @@
 /**
- * Builds the live monitor as a static site in ui-site/ (deployed to Vercel). The page reads the chains
+ * Builds the live monitor as a static site in ui-site/, deployed with `cd ui-site && vercel deploy --prod`. The page reads the chains
  * through public RPC endpoints, so no key is involved:
  *
  *   npm run ui:build   →  ui-site/{index.html, style.css, dist/app.js, config.json, results.json}
@@ -7,7 +7,7 @@
  * Override the endpoints with UI_PUBLIC_{BASE,UNI,LASNA}_RPC if needed.
  */
 import { build } from 'esbuild';
-import { copyFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { ROOT } from './lib/config.js';
 import { uiConfig, uiResults } from './lib/ui-data.js';
@@ -30,7 +30,10 @@ const LIMITS = {
 };
 
 async function main() {
-  rmSync(OUT, { recursive: true, force: true });
+  // Keep the Vercel project link (.vercel/, .env.local) so redeploys need no `vercel link`, which would also
+  // connect the Git repo and make every push deploy the repo root instead of this site.
+  mkdirSync(OUT, { recursive: true });
+  for (const f of readdirSync(OUT)) if (f !== '.vercel' && f !== '.env.local') rmSync(join(OUT, f), { recursive: true, force: true });
   mkdirSync(join(OUT, 'dist'), { recursive: true });
   await build({
     entryPoints: [join(UI, 'src/main.ts')],
