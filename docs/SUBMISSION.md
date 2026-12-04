@@ -4,10 +4,7 @@ Son teslim: **5 Ara 2026, 20:00 UTC = 23:00 İstanbul**. İç hedef: **20:00 İs
 
 ## Gönderim öncesi sıra (İNSAN)
 
-1. [ ] **Alchemy key'ini yenile.** Alchemy dashboard → app → API key → rotate. Yeni key'i kopyala ve şunu çalıştır:
-   ```bash
-   cd /Users/erdemasik/Desktop/projects/LastCall && K=$(pbpaste) && sed -i '' -e "s#^BASE_SEPOLIA_RPC=.*#BASE_SEPOLIA_RPC=https://base-sepolia.g.alchemy.com/v2/$K#" -e "s#^UNICHAIN_SEPOLIA_RPC=.*#UNICHAIN_SEPOLIA_RPC=https://unichain-sepolia.g.alchemy.com/v2/$K#" .env && unset K && echo ok
-   ```
+1. [x] ~~Alchemy key'ini yenile~~: atlandı (kullanıcı kararı). Key hiçbir commit'te yok; sadece yerel `.env`'de.
 2. [ ] Videoyu çek ve YouTube'a **unlisted** yükle ([VIDEO_SCRIPT.md](VIDEO_SCRIPT.md)).
 3. [ ] Video linkini bana ver; README'ye ekleyip pushlayayım.
 4. [ ] **Repoyu public yap:**
