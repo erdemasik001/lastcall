@@ -1,81 +1,77 @@
 {
-  "marketId": "0x306a43a225f67df0b8c9beb17723662628fdc8d0b68cf5e917ec77ad826859cd",
-  "delta": 5,
+  "marketId": "0x9efc103c1984dd1290c1b579ef0e14a574130212ee020d9ba4e3fd1a68b1c3b2",
+  "delta": 1,
   "voidEnabled": true,
-  "lateBet": {
-    "hash": "0x82983a82c617a344c461e66ebee61d76b9cb1b09c27db04a107da45e0b882929",
-    "ts": "1796173440"
-  },
   "cutoff": {
-    "suspendAt": "1796173443",
-    "resolveAt": "1796173451"
+    "suspendAt": "1796417684",
+    "resolveAt": "1796417689"
   },
   "voided": {
-    "count": 1,
-    "amount": "5000000000"
+    "count": 0,
+    "amount": "0"
   },
   "loops": [
     {
       "kind": 1,
-      "marketId": "0x306a43a225f67df0b8c9beb17723662628fdc8d0b68cf5e917ec77ad826859cd",
-      "sentWallMs": 1796173442271,
+      "marketId": "0x9efc103c1984dd1290c1b579ef0e14a574130212ee020d9ba4e3fd1a68b1c3b2",
+      "sentWallMs": 1796417683177,
       "origin": {
         "chain": "base",
-        "block": "66257872",
-        "ts": "1796173443",
-        "tsMs": "1796173443200",
-        "wallMs": 1796173443328,
-        "txHash": "0x7fde987a7c55e41fa9063cbad01c4f939c5eed6d8c7d5a8424ca3864a3bcbcbe"
+        "block": "67479076",
+        "ts": "1796417684",
+        "tsMs": "1796417684000",
+        "wallMs": 1796417684010,
+        "txHash": "0xa79ef2d4dff391fba4202a95fb307ed75d3b0d8a8d0eb575bf45e8532f013df0"
       },
       "lasna": {
         "chain": "lasna",
-        "block": "9736637",
-        "ts": "1796173442",
-        "wallMs": 1796173443957,
-        "txHash": "0x359c76dbea5d6f8f5de858518cffcd3295a9a1f0668fdf0ba92a2a79a2330d33"
+        "block": "9961271",
+        "ts": "1796417683",
+        "wallMs": 1796417685281,
+        "txHash": "0xa6b19686606c989276f599c3366bfa8202f5403b081e454aa8f37ab73fafcdba"
       },
       "dest": {
         "chain": "uni",
-        "block": "69321017",
-        "ts": "1796173445",
-        "wallMs": 1796173446610,
-        "txHash": "0x67d6cba9734e48e42666a9b1c530225299e2f620dceb911591e6ee5ec6f0f29b"
+        "block": "69565258",
+        "ts": "1796417686",
+        "wallMs": 1796417686201,
+        "txHash": "0x42985565b4e880d48a2a69f264dbf2842675d8f0095c65567bcdeeccf40cd346"
       },
       "leg1": -1,
       "windowChainS": 2,
-      "windowWallMs": 3282,
+      "windowWallMs": 2191,
       "leg2": 3,
       "exposedBlocks": 2
     },
     {
       "kind": 2,
-      "marketId": "0x306a43a225f67df0b8c9beb17723662628fdc8d0b68cf5e917ec77ad826859cd",
-      "sentWallMs": 1796173450157,
+      "marketId": "0x9efc103c1984dd1290c1b579ef0e14a574130212ee020d9ba4e3fd1a68b1c3b2",
+      "sentWallMs": 1796417688513,
       "origin": {
         "chain": "base",
-        "block": "66257914",
-        "ts": "1796173451",
-        "tsMs": "1796173451600",
-        "wallMs": 1796173451980,
-        "txHash": "0xc0870efc3f86d717125e22130b5730a5ccd037b34dee020d6e6846d637bb594b"
+        "block": "67479103",
+        "ts": "1796417689",
+        "tsMs": "1796417689400",
+        "wallMs": 1796417689232,
+        "txHash": "0xe103f074d144d2707c03dc63479b7063a63d2a267535bb248a3ec18198cbf36d"
       },
       "lasna": {
         "chain": "lasna",
-        "block": "9736645",
-        "ts": "1796173451",
-        "wallMs": 1796173453016,
-        "txHash": "0xc9917ef216798daadcce8a912b2a5347dec77b45f55da0590ce673a94c068548"
+        "block": "9961276",
+        "ts": "1796417689",
+        "wallMs": 1796417690870,
+        "txHash": "0x87dac72c89f3ac694e7f6e03edecf5e32efccb7005ae0fcae900381bc24196af"
       },
       "dest": {
         "chain": "uni",
-        "block": "69321026",
-        "ts": "1796173454",
-        "wallMs": 1796173455687,
-        "txHash": "0x8c2ff162fb467f79321d41f95eabd61a26fb7e04cf26c1f4bb7f51b7a2f6eeba"
+        "block": "69565264",
+        "ts": "1796417692",
+        "wallMs": 1796417692132,
+        "txHash": "0x7dfaf1b80a612c9d07d66158c0d35367ce5a1d9541c70b465d72bfa913e7df7d"
       },
       "leg1": 0,
       "windowChainS": 3,
-      "windowWallMs": 3707,
+      "windowWallMs": 2900,
       "leg2": 3,
       "exposedBlocks": 3
     }
@@ -86,22 +82,15 @@
       "payout": "5000",
       "refund": "0",
       "pnl": "2000",
-      "tx": "0x4079c892f50d1689a668a234ef04eb860859f89aa98bee182d1965b53fe26497"
+      "tx": "0x4942fb6d88d3385980499e198c77e852b4c8cde8abc916a97e3d7441cc420d87"
     },
     "bob": {
       "stake": "2000",
       "payout": "0",
       "refund": "0",
       "pnl": "-2000",
-      "tx": "0x6b1a9fdba0bcdc47a529f6794027d5e45e48b47102960c666e8f563e2f5dc836"
-    },
-    "sniper": {
-      "stake": "5000",
-      "payout": "5000",
-      "refund": "5000",
-      "pnl": "0",
-      "tx": "0x46d1e70c5b420b7b1ff17fe2d1f7d8fd14d5e424caf0524cb064d9e980f6681d"
+      "tx": "0xd1567ce2f03ed1141f238258ea0d942d5521bf1dfb92d68e897eb892b1aec02c"
     }
   },
-  "at": "2026-12-02T01:04:23.564Z"
+  "at": "2026-12-04T20:54:55.321Z"
 }

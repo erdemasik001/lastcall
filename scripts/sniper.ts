@@ -15,12 +15,12 @@
  * Honesty rule: the sniper is not slowed down artificially; it reacts as fast as its polling allows.
  * The RC is always unpaused again on exit, even if a round fails.
  *
- * Usage: npx tsx scripts/sniper.ts [--modes M0,M1,M2] [--rounds 10] [--append]
+ * Usage: npx tsx scripts/sniper.ts [--modes M0,M1,M2] [--rounds 10] [--append] [--no-save]
  * Output: results/sniper-M0.csv, results/sniper-M1.csv, results/sniper-M2.csv
  */
 import { encodeFunctionData, keccak256, toHex, type Hex } from 'viem';
 import { mnemonicToAccount } from 'viem/accounts';
-import { publicClient } from './lib/chains.js';
+import { publicClient, txUrl } from './lib/chains.js';
 import { env, requireEnv, sleep } from './lib/config.js';
 import { eventOf, loadAbi } from './lib/contracts.js';
 import { readCsv, writeCsv, type Row } from './lib/csv.js';
@@ -46,6 +46,8 @@ const arg = (n: string) => {
 const ROUNDS = Number(arg('rounds') ?? env.SNIPER_ROUNDS);
 const SELECTED = (arg('modes') ?? 'M0,M1,M2').split(',').map((m) => m.trim().toUpperCase()) as Mode[];
 const APPEND = argv.includes('--append');
+/** For the demo video: run rounds without touching results/sniper-M*.csv. */
+const NO_SAVE = argv.includes('--no-save');
 const SNIPER_POLL_MS = 100;
 const SNIPER_STAKE = 5_000n * U;
 const ALICE_STAKE = 3_000n * U;
@@ -200,6 +202,7 @@ async function oneRound(d: Deployments, mode: Mode, round: number): Promise<Row>
     sniper_tx: s.hash,
     close_tx: closeTx,
     market_id: id,
+    sniper_claim_tx: sniperClaim?.tx, // console only (not a CSV column)
   };
 }
 
@@ -232,13 +235,20 @@ async function main() {
         try {
           const r = await oneRound(d, mode, round);
           rows.push(r);
-          writeCsv(out, SNIPER_COLUMNS, rows);
+          if (!NO_SAVE) writeCsv(out, SNIPER_COLUMNS, rows);
           const pnl = Number(r.sniper_pnl);
           const pnlStr = pnl > 0 ? c.red(`+${pnl}`) : pnl < 0 ? c.green(String(pnl)) : c.dim('0');
           log.ok(
             `${mode} #${String(round).padStart(2)}  sniper ${r.sniper_included ? (r.sniper_voided ? c.yellow('in → voided') : c.red('in')) : c.green('rejected')}` +
               `  P&L ${pnlStr}  Alice ${r.alice_pnl}  window ${r.window_wall_ms}ms  sent +${r.sniper_send_after_ms}ms`,
           );
+          const links: [string, 'base' | 'uni', unknown][] = [
+            ['Base resolve      ', 'base', r.resolve_tx],
+            ['Uni sniper bet    ', 'uni', r.sniper_tx],
+            [mode === 'M0' ? 'Uni keeper close  ' : 'Uni Reactive close', 'uni', r.close_tx],
+            ['Uni sniper claim  ', 'uni', r.sniper_claim_tx],
+          ];
+          for (const [label, key, h] of links) if (h) console.log(c.dim(`      ${label}  ${txUrl(key, h as Hex)}`));
         } catch (e) {
           log.err(`${mode} round ${round} failed: ${(e as Error).message.split('\n')[0]}`);
           await sleep(3_000);
@@ -249,6 +259,7 @@ async function main() {
     await setRcPaused(d, false).catch((e) => log.err(`could not unpause RC: ${(e as Error).message}`));
   }
 
+  if (NO_SAVE) return;
   console.log(c.bold('\nSummary'));
   for (const mode of SELECTED) summarize(mode, readCsv(`results/sniper-${mode}.csv`));
 }

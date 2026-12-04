@@ -142,12 +142,12 @@ export function printLoop(r: LoopResult, destEvent?: string) {
     return k === 'lasna' ? c.magenta(s) : k === 'base' ? c.cyan(s) : c.green(s);
   };
   const ev = destEvent ?? (r.kind === KIND_SUSPEND ? 'Suspended' : 'Resolved');
-  console.log(`${rel(r.origin.wallMs)} ${label(r.origin.chain)} Reported ${kind.padEnd(8)} ${short(r.origin.txHash)}  ${txUrl(r.origin.chain, r.origin.txHash)}`);
+  console.log(`${rel(r.origin.wallMs)} ${label(r.origin.chain)} Reported ${kind.padEnd(9)} ${short(r.origin.txHash)}  ${txUrl(r.origin.chain, r.origin.txHash)}`);
   if (r.lasna)
-    console.log(`${rel(r.lasna.wallMs)} ${label('lasna')} Relayed           ${short(r.lasna.txHash)}  ${txUrl('lasna', r.lasna.txHash)}`);
+    console.log(`${rel(r.lasna.wallMs)} ${label('lasna')} Relayed            ${short(r.lasna.txHash)}  ${txUrl('lasna', r.lasna.txHash)}`);
   else console.log(`           ${label('lasna')} ${c.yellow('Relayed not observed')}`);
   if (r.dest)
-    console.log(`${rel(r.dest.wallMs)} ${label(r.dest.chain)} ${(ev + ' (remote)').padEnd(18)}${short(r.dest.txHash)}  ${txUrl(r.dest.chain, r.dest.txHash)}`);
+    console.log(`${rel(r.dest.wallMs)} ${label(r.dest.chain)} ${(ev + ' (remote)').padEnd(19)}${short(r.dest.txHash)}  ${txUrl(r.dest.chain, r.dest.txHash)}`);
   else console.log(`           ${c.red('destination callback not observed')}`);
   if (r.dest)
     console.log(
