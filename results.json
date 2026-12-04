@@ -1,0 +1,108 @@
+{
+ "loops": 100,
+ "latency": {
+  "SUSPEND": {
+   "wallMs": {
+    "p50": 1985,
+    "p95": 2739.95,
+    "max": 2788,
+    "n": 50
+   },
+   "chainS": {
+    "p50": 2,
+    "p95": 3,
+    "max": 3,
+    "n": 50
+   },
+   "exposed": {
+    "p50": 2,
+    "p95": 3,
+    "max": 3,
+    "n": 50
+   }
+  },
+  "RESOLVE": {
+   "wallMs": {
+    "p50": 2081,
+    "p95": 2587.8499999999995,
+    "max": 2844,
+    "n": 50
+   },
+   "chainS": {
+    "p50": 2,
+    "p95": 2,
+    "max": 3,
+    "n": 50
+   },
+   "exposed": {
+    "p50": 2,
+    "p95": 2,
+    "max": 3,
+    "n": 50
+   }
+  }
+ },
+ "histogram": [
+  {
+   "from": 1000,
+   "count": 5
+  },
+  {
+   "from": 1250,
+   "count": 8
+  },
+  {
+   "from": 1500,
+   "count": 8
+  },
+  {
+   "from": 1750,
+   "count": 20
+  },
+  {
+   "from": 2000,
+   "count": 34
+  },
+  {
+   "from": 2250,
+   "count": 12
+  },
+  {
+   "from": 2500,
+   "count": 9
+  },
+  {
+   "from": 2750,
+   "count": 4
+  }
+ ],
+ "ablation": [
+  {
+   "mode": "M0",
+   "rounds": 10,
+   "included": 10,
+   "voided": 0,
+   "sniperPnl": 1250,
+   "alicePnl": 750,
+   "windowP50": 15625
+  },
+  {
+   "mode": "M1",
+   "rounds": 10,
+   "included": 10,
+   "voided": 0,
+   "sniperPnl": 1250,
+   "alicePnl": 750,
+   "windowP50": 2181.5
+  },
+  {
+   "mode": "M2",
+   "rounds": 10,
+   "included": 10,
+   "voided": 10,
+   "sniperPnl": 0,
+   "alicePnl": 2000,
+   "windowP50": 1676.5
+  }
+ ]
+}
