@@ -18,3 +18,5 @@ node_modules/
 
 # internal plan (not published)
 LASTCALL_PLAN.md
+ui/dist/
+video-out/

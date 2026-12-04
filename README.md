@@ -181,6 +181,21 @@ npm run health                 # 25 checks: wiring, balances, callback debts
 
 `deploy.sh` is idempotent: steps whose address is already in `deployments/testnet.json` are skipped. Lasna deploys use `forge create --broadcast`.
 
+### Live monitor
+
+```bash
+npm run ui                     # → http://localhost:5173
+```
+
+A small web UI (no framework, bundled with esbuild) that polls Base, Lasna and Unichain through a local JSON-RPC proxy, so API keys stay in `.env` and never reach the browser. It follows the newest mirror market (or `?id=0x…`) and shows:
+
+- the stale-window clock, counting live from the Base report until the mirror closes, and whether Reactive or a keeper closed it;
+- each leg of the loop (Base `Reported` → Lasna `Relayed` → Unichain `Suspended`/`Resolved`) with explorer links;
+- every bet on the mirror, placed before or after the whistle, and whether it was voided;
+- the measured latency and ablation results from `results/*.csv`.
+
+Open it, then run `npm run round` or `npm run sniper` in another terminal.
+
 ## Tests
 
 ```bash
@@ -224,7 +239,8 @@ That demo distributes payouts for a market resolved on the same chain. LastCall 
 src/            LastCallMarket, OutcomeOracle, LastCallReactive, MockUSDC (+ probe/ from phase 0)
 test/           Foundry tests and the Reactive system mock
 script/         deploy.sh, deploy-probe.sh (bash + forge create + cast)
-scripts/        TypeScript harness (viem): round, latency, sniper, report, health, fund-wallets
+scripts/        TypeScript harness (viem): round, latency, sniper, report, health, fund-wallets, ui
+ui/             live monitor (index.html, style.css, src/main.ts)
 deployments/    testnet.json (all addresses)
 results/        latency.csv, sniper-M*.csv, RESULTS.md, phase 0 probe data
 docs/reports/   phase reports with on-chain evidence

@@ -1,0 +1,455 @@
+/**
+ * LastCall live monitor. Polls the Base oracle, the Lasna RC and the Unichain mirror market through the local
+ * /rpc proxy (scripts/ui.ts), follows the newest mirror market, and shows the stale window as it happens.
+ */
+import { createPublicClient, http, parseEventLogs, type Abi, type Hex, type Log, type PublicClient } from 'viem';
+import marketArtifact from '../../out/LastCallMarket.sol/LastCallMarket.json';
+import oracleArtifact from '../../out/OutcomeOracle.sol/OutcomeOracle.json';
+import rcArtifact from '../../out/LastCallReactive.sol/LastCallReactive.json';
+
+type ChainKey = 'base' | 'uni' | 'lasna';
+const marketAbi = marketArtifact.abi as Abi;
+const oracleAbi = oracleArtifact.abi as Abi;
+const rcAbi = rcArtifact.abi as Abi;
+
+const KIND_SUSPEND = 1;
+const KIND_RESOLVE = 2;
+const OUTCOME = ['NO', 'YES', 'INVALID'];
+const U = 1_000_000;
+const EXPLORER: Record<ChainKey, string> = {
+  base: 'https://sepolia.basescan.org/tx/',
+  uni: 'https://sepolia.uniscan.xyz/tx/',
+  lasna: 'https://lasna.reactscan.net/tx/',
+};
+const POLL_MS: Record<ChainKey, number> = { base: 300, uni: 400, lasna: 500 };
+/** Re-scan a few recent blocks every poll: a load-balanced RPC node may index a log a moment late. */
+const OVERLAP: Record<ChainKey, bigint> = { base: 10n, uni: 3n, lasna: 4n };
+const LOOKBACK: Record<ChainKey, bigint> = { base: 60n, uni: 30n, lasna: 120n };
+/** Alchemy's free tier caps eth_getLogs at 10 blocks per request (Unichain); Base reads use the public endpoint. */
+const CHUNK: Record<ChainKey, bigint> = { base: 100n, uni: 10n, lasna: 500n };
+
+// ---------- state ----------
+interface Seen {
+  tx: Hex;
+  block: bigint;
+  seen: number; // Date.now() when this page first saw the log
+}
+interface Report extends Seen { outcome: number; at: number; /** Base block timestamp in ms (Base RPCs expose timestampMs). */ tsMs?: number }
+interface Close extends Seen { kind: number; remote: boolean; keeper: boolean; outcome?: number; blockTs?: number }
+interface Bet extends Seen { index: number; bettor: string; side: number; amount: number; ts: number }
+interface Claim extends Seen { payout: number; refund: number }
+interface Market {
+  id: Hex;
+  createdBlock: bigint;
+  delta: number;
+  voidEnabled: boolean;
+  reports: Map<number, Report>;
+  relayed: Map<number, Seen & { blockTs?: number }>;
+  closes: Map<number, Close>;
+  bets: Bet[];
+  voided: Set<number>;
+  settled?: Seen & { voidedCount: number; voidedAmount: number };
+  claims: Map<string, Claim>;
+}
+
+const markets = new Map<Hex, Market>();
+const seenLogs = new Set<string>();
+const heads: Partial<Record<ChainKey, bigint>> = {};
+const pinned = new URLSearchParams(location.search).get('id') as Hex | null;
+let current: Hex | null = pinned;
+let roles: Record<string, string> = {};
+let results: Results | null = null;
+
+function market(id: Hex): Market {
+  let m = markets.get(id);
+  if (!m) {
+    m = { id, createdBlock: 0n, delta: 0, voidEnabled: false, reports: new Map(), relayed: new Map(), closes: new Map(), bets: [], voided: new Set(), claims: new Map() };
+    markets.set(id, m);
+  }
+  return m;
+}
+
+// ---------- chain access ----------
+// cacheTime 0: viem otherwise caches getBlockNumber for 4 s, which would hold toBlock (and every event) seconds behind.
+const client = (k: ChainKey) => createPublicClient({ cacheTime: 0, transport: http(`${location.origin}/rpc/${k}`, { retryCount: 1 }) }) as PublicClient;
+const clients: Record<ChainKey, PublicClient> = { base: client('base'), uni: client('uni'), lasna: client('lasna') };
+
+interface Source {
+  key: ChainKey;
+  addresses: Hex[];
+  abi: Abi;
+  from: bigint | null;
+}
+
+
+async function poll(src: Source) {
+  const c = clients[src.key];
+  const latest = await c.getBlockNumber();
+  heads[src.key] = latest;
+  if (src.from === null) src.from = latest > LOOKBACK[src.key] ? latest - LOOKBACK[src.key] : 0n;
+  const from = src.from > OVERLAP[src.key] ? src.from - OVERLAP[src.key] : 0n;
+  const logs: Log[] = [];
+  for (let f = from; f <= latest; f += CHUNK[src.key]) {
+    const t = f + CHUNK[src.key] - 1n < latest ? f + CHUNK[src.key] - 1n : latest;
+    logs.push(...((await c.getLogs({ address: src.addresses, fromBlock: f, toBlock: t })) as Log[]));
+  }
+  const fresh = logs.filter((l) => {
+    const k = `${src.key}:${l.transactionHash}:${l.logIndex}`;
+    if (seenLogs.has(k)) return false;
+    seenLogs.add(k);
+    return true;
+  });
+  const decoded = parseEventLogs({ abi: src.abi, logs: fresh, strict: false }) as unknown as DecodedLog[];
+  for (const l of decoded) handle(src.key, l);
+  src.from = latest + 1n;
+}
+
+interface DecodedLog {
+  eventName: string;
+  args: Record<string, unknown>;
+  transactionHash: Hex;
+  blockNumber: bigint;
+  address: Hex;
+}
+
+function handle(key: ChainKey, l: DecodedLog) {
+  const a = l.args;
+  const base: Seen = { tx: l.transactionHash, block: l.blockNumber, seen: Date.now() };
+  const n = (x: unknown) => Number(x);
+  if (key === 'base' && l.eventName === 'Reported') {
+    const m = market(a.marketId as Hex);
+    if (m.reports.has(n(a.kind))) return;
+    const rep: Report = { ...base, outcome: n(a.outcome), at: n(a.at) };
+    m.reports.set(n(a.kind), rep);
+    // The whistle time is the Base block's own ms timestamp, not when this page happened to see the log.
+    clients.base
+      .request({ method: 'eth_getBlockByNumber', params: [`0x${l.blockNumber.toString(16)}`, false] } as never)
+      .then((b) => {
+        const blk = b as { timestamp: string; timestampMs?: string };
+        rep.tsMs = blk.timestampMs ? Number(BigInt(blk.timestampMs)) : Number(BigInt(blk.timestamp)) * 1000;
+      }, () => {});
+  } else if (key === 'lasna' && l.eventName === 'Relayed') {
+    if (n(a.targetChainId) !== 1301) return;
+    const m = market(a.marketId as Hex);
+    if (m.relayed.has(n(a.kind))) return;
+    const rel: Seen & { blockTs?: number } = { ...base };
+    m.relayed.set(n(a.kind), rel);
+    clients.lasna.getBlock({ blockNumber: l.blockNumber }).then((b) => (rel.blockTs = Number(b.timestamp)), () => {});
+  } else if (key === 'uni') {
+    const m = market(a.id as Hex);
+    switch (l.eventName) {
+      case 'MarketCreated':
+        if (n(a.homeChainId) !== 84532) return;
+        m.createdBlock = l.blockNumber;
+        m.delta = n(a.delta);
+        m.voidEnabled = Boolean(a.voidEnabled);
+        if (!pinned && (!current || markets.get(current)!.createdBlock <= l.blockNumber)) current = m.id;
+        break;
+      case 'BetPlaced':
+        m.bets.push({ ...base, index: n(a.index), bettor: String(a.bettor).toLowerCase(), side: n(a.side), amount: n(a.amount) / U, ts: n(a.ts) });
+        m.bets.sort((x, y) => x.index - y.index);
+        break;
+      case 'Suspended':
+      case 'Resolved': {
+        const kind = l.eventName === 'Suspended' ? KIND_SUSPEND : KIND_RESOLVE;
+        if (m.closes.has(kind)) return;
+        const remote = Boolean(a.remote);
+        const close: Close = { ...base, kind, remote, keeper: !remote, outcome: a.outcome === undefined ? undefined : n(a.outcome) };
+        m.closes.set(kind, close);
+        clients.uni.getBlock({ blockNumber: l.blockNumber }).then((b) => (close.blockTs = Number(b.timestamp)), () => {});
+        break;
+      }
+      case 'BetVoided':
+        m.voided.add(n(a.index));
+        break;
+      case 'Settled':
+        m.settled = { ...base, voidedCount: n(a.voidedCount), voidedAmount: n(a.voidedAmount) / U };
+        break;
+      case 'Claimed':
+        m.claims.set(String(a.user).toLowerCase(), { ...base, payout: n(a.payout) / U, refund: n(a.refund) / U });
+        break;
+    }
+  }
+}
+
+// ---------- derived view ----------
+const firstBy = <T extends Seen>(xs: Iterable<T>) => [...xs].sort((x, y) => x.seen - y.seen)[0];
+
+function view(m: Market) {
+  const whistle = firstBy(m.reports.values()); // first home-chain report (suspend or final result)
+  const close = firstBy(m.closes.values()); // first time the mirror stopped taking bets
+  const cutoff = whistle ? Math.min(...[...m.reports.values()].map((r) => r.at)) : undefined;
+  const result = m.reports.get(KIND_RESOLVE);
+  let mode = 'LastCall: Reactive + void';
+  if (!m.voidEnabled) mode = close && close.keeper ? 'No protection: keeper closes the mirror' : 'Reactive only: no void';
+  if (!m.voidEnabled && !close && whistle && Date.now() - whistleMs(whistle) > 6000) mode = 'No protection: keeper closes the mirror';
+  return { whistle, close, cutoff, result, mode };
+}
+
+// ---------- rendering ----------
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+const short = (h: string) => `${h.slice(0, 8)}…${h.slice(-4)}`;
+const txLink = (k: ChainKey, h: Hex) => `<a href="${EXPLORER[k]}${h}" target="_blank" rel="noreferrer">${short(h)} ↗</a>`;
+/** When the result became public: the Base block's ms timestamp if known, else when we saw the log. */
+const whistleMs = (w: Report) => w.tsMs ?? w.seen;
+const rel = (s: Seen, w?: Report) => (w ? `+${(Math.max(0, s.seen - whistleMs(w)) / 1000).toFixed(3)}s` : '');
+const fmt = (x: number) => x.toLocaleString('en-US', { maximumFractionDigits: 0 });
+const ICON = {
+  clock: '<svg viewBox="0 0 24 24"><path d="M12 7v5l3.2 2"/><circle cx="12" cy="12" r="8.5"/></svg>',
+  arrow: '<svg viewBox="0 0 24 24"><path d="M4 12h16m-6-6l6 6-6 6"/></svg>',
+};
+
+function avatar(addr: string) {
+  const hex = addr.replace(/^0x/, '');
+  const hue = (o: number) => Math.round((parseInt(hex.slice(o, o + 4), 16) / 0xffff) * 360);
+  return `<span class="avatar" style="background:linear-gradient(135deg,hsl(${hue(0)} 78% 60%),hsl(${hue(4)} 72% 40%))"></span>`;
+}
+
+function topbar() {
+  const chip = (label: string, k: ChainKey, cls = '') =>
+    `<span class="head-chip"><span class="dot ${heads[k] === undefined ? 'off' : cls}"></span>${label} <b class="mono">${heads[k] === undefined ? '…' : '#' + heads[k]!.toLocaleString('en-US')}</b></span>`;
+  return `<header class="topbar"><div class="container topbar-inner">
+    <div class="brand"><span class="brand-mark">${ICON.clock}</span>LastCall</div>
+    <span class="faint" style="font-size:14px">live monitor</span>
+    <div class="heads">${chip('Base Sepolia', 'base')}${chip('Reactive Lasna', 'lasna', 'react')}${chip('Unichain Sepolia', 'uni')}</div>
+  </div></header>`;
+}
+
+function hero(m: Market | undefined) {
+  const v = m && view(m);
+  const tags = m
+    ? `<span class="tag">market <b class="mono">${short(m.id)}</b></span>
+       <span class="tag">home <b>Base</b> → mirror <b>Unichain</b></span>
+       <span class="tag">delta <b>${m.delta}s</b></span>
+       <span class="tag ${m.voidEnabled ? 'good' : 'bad'}">void ${m.voidEnabled ? 'ON' : 'OFF'}</span>
+       <span class="tag ${m.voidEnabled ? 'good' : v!.mode.startsWith('No') ? 'bad' : 'warn'}">${esc(v!.mode)}</span>`
+    : `<span class="tag">waiting for a market… run <b class="mono">npm run round</b></span>`;
+  return `<section class="container hero">
+    <div>
+      <span class="eyebrow">Every second counts · Reactive Omni</span>
+      <h1>The whistle blew on Base.<br/><em>Is Unichain still taking bets?</em></h1>
+      <p class="hero-sub">LastCall closes the mirror market seconds after the home oracle reports, and voids any bet that slipped into the stale window.</p>
+      <div class="market-line">${tags}</div>
+    </div>
+    <div class="clock idle" id="clock">
+      <div class="clock-label" id="clock-label">Stale window</div>
+      <div class="clock-value" id="clock-value">0.000<small>s</small></div>
+      <div class="clock-note" id="clock-note">Waiting for the oracle on Base.</div>
+      <div class="clock-bar" id="clock-bar" style="width:0"></div>
+    </div>
+  </section>`;
+}
+
+/** Lasna's public RPC publishes heads in bursts, so show chain time: Lasna block ts − Base report ts (1 s resolution). */
+function lasnaT(x: Seen & { blockTs?: number }, r?: Report) {
+  if (x.blockTs === undefined || !r) return '…';
+  const d = x.blockTs - r.at;
+  return d <= 0 ? 'same sec' : `+${d}s`;
+}
+
+function evRow(t: string, name: string, k: ChainKey, tx: Hex, cls = '') {
+  return `<div class="ev ${cls}"><span class="t">${t}</span><span class="name">${name}</span>${txLink(k, tx)}</div>`;
+}
+
+function flow(m: Market | undefined) {
+  if (!m) return '';
+  const v = view(m);
+  const w = v.whistle;
+  const kinds = [KIND_SUSPEND, KIND_RESOLVE];
+  const label = (k: number, r?: { outcome: number }) => (k === KIND_SUSPEND ? 'SUSPEND' : `RESOLVE ${OUTCOME[r?.outcome ?? 1]}`);
+
+  const homeState = v.result ? `<span class="state closed">Resolved ${OUTCOME[v.result.outcome]}</span>` : m.reports.size ? '<span class="state closed">Suspended</span>' : '<span class="state open">Open</span>';
+  const baseEvents = kinds
+    .filter((k) => m.reports.has(k))
+    .map((k) => evRow(w ? `+${(Math.max(0, whistleMs(m.reports.get(k)!) - whistleMs(w)) / 1000).toFixed(3)}s` : '', `<b>Reported</b> ${label(k, m.reports.get(k))}<br/><span class="faint">oracle → home market closed in the same tx</span>`, 'base', m.reports.get(k)!.tx, 'good'))
+    .join('');
+
+  const lasnaEvents = kinds
+    .filter((k) => m.relayed.has(k))
+    .map((k) => evRow(lasnaT(m.relayed.get(k)!, m.reports.get(k)), `<b>react()</b> ${label(k, m.reports.get(k))}<br/><span class="faint">Relayed → callback to Unichain</span>`, 'lasna', m.relayed.get(k)!.tx, 'react'))
+    .join('');
+  const lasnaState = m.relayed.size ? '<span class="state react">Relayed</span>' : '<span class="state">Subscribed</span>';
+
+  const c = v.close;
+  const uniState = c
+    ? c.keeper
+      ? '<span class="state closed">Closed by keeper</span>'
+      : `<span class="state react">${c.kind === KIND_SUSPEND && !m.closes.has(KIND_RESOLVE) ? 'Suspended' : 'Resolved ' + OUTCOME[m.closes.get(KIND_RESOLVE)?.outcome ?? 1]} by Reactive</span>`
+    : w
+      ? '<span class="state stale">Still open · stale</span>'
+      : '<span class="state open">Open</span>';
+  const uniEvents = kinds
+    .filter((k) => m.closes.has(k))
+    .map((k) => {
+      const cl = m.closes.get(k)!;
+      const what = cl.keeper ? `<b>adminClose</b> (keeper)` : `<b>${k === KIND_SUSPEND ? 'Suspended' : 'Resolved'}</b> remote`;
+      return evRow(rel(cl, w), `${what}<br/><span class="faint">${cl.keeper ? 'keeper finally closed the mirror' : 'callback from the Reactive contract'}</span>`, 'uni', cl.tx, cl.keeper ? 'bad' : 'react');
+    })
+    .join('');
+  const empty = (s: string) => `<p class="empty">${s}</p>`;
+  return `<section class="container flow">
+    <div class="card ${m.reports.size ? 'lit-good' : ''}">
+      <div class="card-head"><div><div class="card-title"><span class="chain-logo base">B</span>Base Sepolia</div><div class="card-sub">home chain · OutcomeOracle + market</div></div>${homeState}</div>
+      <div class="events">${baseEvents || empty('No report yet.')}</div>
+    </div>
+    <div class="arrow ${m.relayed.size ? 'lit' : ''}">${ICON.arrow}</div>
+    <div class="card ${m.relayed.size ? 'lit-react' : ''}">
+      <div class="card-head"><div><div class="card-title"><span class="chain-logo lasna">R</span>Reactive Lasna</div><div class="card-sub">LastCallReactive · subscribed to Reported</div></div>${lasnaState}</div>
+      <div class="events">${lasnaEvents || empty('Listening for the oracle event.')}</div>
+    </div>
+    <div class="arrow ${m.closes.size ? 'lit' : ''}">${ICON.arrow}</div>
+    <div class="card ${c ? (c.keeper ? '' : 'lit-react') : w ? 'lit-warn' : ''}">
+      <div class="card-head"><div><div class="card-title"><span class="chain-logo uni">U</span>Unichain Sepolia</div><div class="card-sub">mirror market · accepts bets until closed</div></div>${uniState}</div>
+      <div class="events">${uniEvents || empty(w ? 'Mirror has not heard the result yet.' : 'Taking bets.')}</div>
+    </div>
+  </section>`;
+}
+
+function bets(m: Market | undefined) {
+  if (!m) return '';
+  const v = view(m);
+  const rows = m.bets
+    .map((b) => {
+      const name = roles[b.bettor] ?? short(b.bettor);
+      const afterS = v.whistle ? b.ts - v.whistle.at : undefined;
+      const when =
+        afterS === undefined ? '<span class="faint">before the whistle</span>' : afterS < 0 ? `<span class="faint">${-afterS}s before the whistle</span>` : `<span class="side-no">${afterS === 0 ? 'same second as' : afterS + 's after'} the whistle</span>`;
+      let status = '<span class="tag good">valid</span>';
+      if (m.voided.has(b.index)) status = '<span class="tag warn">voided · refunded</span>';
+      else if (v.cutoff !== undefined && b.ts + m.delta >= v.cutoff)
+        status = m.voidEnabled ? '<span class="tag warn">in stale window → will be voided</span>' : '<span class="tag bad">late bet · counts (no void)</span>';
+      const cl = m.claims.get(b.bettor);
+      const pnl = cl ? cl.payout - b.amount : undefined;
+      const pnlCell = pnl === undefined ? '<span class="faint">–</span>' : `<span class="${pnl > 0 ? 'pnl-pos' : pnl < 0 ? 'pnl-neg' : 'faint'}">${pnl > 0 ? '+' : ''}${fmt(pnl)}</span>`;
+      return `<tr class="row-new"><td><span class="who">${avatar(b.bettor)}${esc(name)}</span></td>
+        <td class="${b.side === 1 ? 'side-yes' : 'side-no'}">${b.side === 1 ? 'YES' : 'NO'}</td>
+        <td class="num">${fmt(b.amount)}</td><td>${when}</td><td>${status}</td>
+        <td class="num">${cl ? fmt(cl.payout) : '<span class="faint">–</span>'}</td><td class="num">${pnlCell}</td>
+        <td>${txLink('uni', b.tx)}</td></tr>`;
+    })
+    .join('');
+  const settled = m.settled
+    ? `settled · ${m.settled.voidedCount} bet(s) voided (${fmt(m.settled.voidedAmount)} mUSDC refunded) ${txLink('uni', m.settled.tx)}`
+    : 'parimutuel pool · mUSDC';
+  return `<section class="container section">
+    <div class="section-head"><h2>Bets on the Unichain mirror</h2><p>${settled}</p></div>
+    <table><thead><tr><th>Bettor</th><th>Side</th><th>Stake</th><th>Placed</th><th>Status</th><th>Payout</th><th>P&amp;L</th><th>Tx</th></tr></thead>
+    <tbody>${rows || '<tr><td colspan="8" class="faint">No bets yet.</td></tr>'}</tbody></table>
+  </section>`;
+}
+
+interface Stat { p50: number; p95: number; max: number; n: number }
+interface Results {
+  loops: number;
+  latency: Record<string, { wallMs: Stat; chainS: Stat; exposed: Stat }>;
+  histogram: { from: number; count: number }[];
+  ablation: { mode: string; rounds: number; included: number; voided: number; sniperPnl: number; alicePnl: number; windowP50: number }[];
+}
+
+function resultsSection() {
+  if (!results || !results.loops) return '';
+  const r = results;
+  const max = Math.max(...r.histogram.map((h) => h.count));
+  const lat = (k: string) => {
+    const s = r.latency[k];
+    return `<div class="stat"><h3>${k === 'SUSPEND' ? 'Suspend' : 'Resolve'} loop · p50</h3>
+      <div class="big">${(s.wallMs.p50 / 1000).toFixed(2)}<small>s</small></div>
+      <div class="row"><span>p95</span><span class="mono">${(s.wallMs.p95 / 1000).toFixed(2)} s</span></div>
+      <div class="row"><span>max</span><span class="mono">${(s.wallMs.max / 1000).toFixed(2)} s</span></div>
+      <div class="row"><span>chain-side p50</span><span class="mono">${s.chainS.p50} s</span></div>
+      <div class="row"><span>exposed Unichain blocks p50</span><span class="mono">${s.exposed.p50}</span></div></div>`;
+  };
+  const names: Record<string, string> = { M0: 'No protection (keeper, 15 s)', M1: 'Reactive only', M2: 'LastCall: Reactive + void' };
+  const abl = r.ablation
+    .map((a) => `<tr><td><b>${a.mode}</b> <span class="muted">${names[a.mode]}</span></td><td class="num">${a.included}/${a.rounds}</td><td class="num">${a.voided}/${a.included}</td>
+      <td class="num ${a.sniperPnl > 0 ? 'pnl-neg' : 'pnl-pos'}">${a.sniperPnl > 0 ? '+' : ''}${fmt(a.sniperPnl)}</td><td class="num">${a.alicePnl > 0 ? '+' : ''}${fmt(a.alicePnl)}</td></tr>`)
+    .join('');
+  return `<section class="container section">
+    <div class="section-head"><h2>Measured on testnet</h2><p>${r.loops} full loops Base → Lasna → Unichain · sniper ablation, 10 rounds per mode</p></div>
+    <div class="results">
+      ${lat('SUSPEND')}${lat('RESOLVE')}
+      <div class="stat"><h3>Stale window distribution (250 ms buckets)</h3>
+        <div class="hist">${r.histogram.map((h) => `<div style="height:${Math.max(3, (h.count / max) * 100)}%"><span>${h.count}</span></div>`).join('')}</div>
+        <div class="hist-axis">${r.histogram.map((h) => `<span>${(h.from / 1000).toFixed(2)}</span>`).join('')}</div>
+      </div>
+    </div>
+    <div class="section" style="margin-top:16px"><table class="abl"><thead><tr><th>Mode</th><th>Sniper bet landed</th><th>Voided</th><th>Sniper P&amp;L / round</th><th>Alice P&amp;L / round</th></tr></thead><tbody>${abl}</tbody></table></div>
+  </section>`;
+}
+
+const app = document.getElementById('app')!;
+let lastHtml = '';
+function render() {
+  const m = current ? markets.get(current) : undefined;
+  const html = topbar() + hero(m) + flow(m) + bets(m) + resultsSection() +
+    `<footer class="container footer"><span>LastCall · Reactive Omni Buildathon · MIT</span><span>github.com/erdemasik001/lastcall</span></footer>`;
+  if (html !== lastHtml) {
+    app.innerHTML = html;
+    lastHtml = html;
+  }
+  tickClock();
+}
+
+/** The big clock: counts live while the home chain has reported and the mirror is still open. */
+function tickClock() {
+  const el = document.getElementById('clock');
+  if (!el) return;
+  const m = current ? markets.get(current) : undefined;
+  const v = m && view(m);
+  const value = document.getElementById('clock-value')!;
+  const label = document.getElementById('clock-label')!;
+  const note = document.getElementById('clock-note')!;
+  const bar = document.getElementById('clock-bar')!;
+  let cls = 'idle';
+  let secs = 0;
+  if (v?.whistle && !v.close) {
+    cls = 'live';
+    secs = Math.max(0, Date.now() - whistleMs(v.whistle)) / 1000;
+    label.textContent = 'Stale window · mirror still open';
+    note.textContent = 'Result is public on Base. Unichain is still taking bets.';
+  } else if (v?.whistle && v.close) {
+    cls = v.close.keeper ? 'keeper' : 'closed';
+    secs = Math.max(0, v.close.seen - whistleMs(v.whistle)) / 1000;
+    label.textContent = v.close.keeper ? 'Closed by a keeper after' : 'Closed by Reactive after';
+    const chain = v.close.blockTs !== undefined ? ` · ${v.close.blockTs - v.whistle.at} s chain-side` : '';
+    note.textContent = v.close.keeper ? `Without Reactive the mirror stayed open${chain}.` : `Base → Lasna → Unichain${chain}`;
+  } else {
+    label.textContent = 'Stale window';
+    note.textContent = m ? 'Market open on both chains. Waiting for the oracle on Base.' : 'Waiting for a market.';
+  }
+  el.className = `clock ${cls}`;
+  value.innerHTML = `${secs.toFixed(3)}<small>s</small>`;
+  bar.style.width = `${Math.min(100, (secs / (cls === 'keeper' || secs > 4 ? 16 : 4)) * 100)}%`;
+}
+
+// ---------- boot ----------
+async function boot() {
+  const cfg = (await (await fetch('/api/config')).json()) as {
+    deployments: { baseSepolia: { oracle: Hex }; unichainSepolia: { market: Hex }; lasna: { reactive: Hex } };
+    roles: Record<string, string>;
+  };
+  roles = cfg.roles;
+  fetch('/api/results').then((r) => r.json()).then((r) => ((results = r as Results), render()), () => {});
+  const sources: Source[] = [
+    { key: 'base', addresses: [cfg.deployments.baseSepolia.oracle], abi: oracleAbi, from: null },
+    { key: 'lasna', addresses: [cfg.deployments.lasna.reactive], abi: rcAbi, from: null },
+    { key: 'uni', addresses: [cfg.deployments.unichainSepolia.market], abi: marketAbi, from: null },
+  ];
+  for (const s of sources) {
+    const loop = async () => {
+      try {
+        await poll(s);
+        render();
+      } catch {
+        /* transient RPC error: try again next tick */
+      }
+      setTimeout(loop, POLL_MS[s.key]);
+    };
+    void loop();
+  }
+  const frame = () => (tickClock(), requestAnimationFrame(frame));
+  requestAnimationFrame(frame);
+  render();
+}
+
+void boot();
