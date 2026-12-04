@@ -1,7 +1,7 @@
 # PHASE 4 Raporu — 2026-12-04 23:40 (İstanbul)
 
 ## Durum
-TAMAMLANDI. Tek açık iş Etherscan verify; Etherscan API key girilince ~2 dakikalık bir adım.
+TAMAMLANDI. (Etherscan verify, key girildikten sonra 23:50'de tamamlandı; aşağıdaki 1. maddeye bakın.)
 
 ## Kabul kriterleri
 - [x] **README'deki bütün linkler çalışıyor.** Script'le kontrol edildi:
@@ -41,10 +41,9 @@ TAMAMLANDI. Tek açık iş Etherscan verify; Etherscan API key girilince ~2 daki
 - **Toplu verify döngüsü zsh'de kelimelere bölünmedi** (Faz 0'daki hatanın aynısı). Hiçbir şey gönderilmedi; döngü bash'te tekrar çalıştırıldı.
 
 ## Karar gerektiren konular
-1. **Etherscan verify:** `.env`'de `ETHERSCAN_API_KEY` boş. Sourcify verify'ı tamam, ama jüri büyük ihtimalle Basescan/Uniscan'e bakacak ve orada "Contract Source Code Verified" işareti olması daha iyi. Key girilince 6 contract'ı Etherscan V2 ile verify ederim.
+1. ~~Etherscan verify~~ **Tamamlandı (23:50).** Base Sepolia'daki 3 contract `forge verify-contract` (Etherscan V2) ile `Pass - Verified` oldu. Unichain Sepolia'daki 3 contract'ı Uniscan zaten verify edilmiş olarak gösteriyordu, muhtemelen Sourcify'dan aldı. Etherscan V2 `getsourcecode` 6 contract'ın hepsi için kaynak kodu ve `v0.8.29` döndürüyor.
 2. **Alchemy key'i yenileme** (Faz 3'ten kalan öneri). Repo public olmadan önce yapılmalı.
 
 ## Sıradaki faz (Faz 5: video + submission) için hazırlık
-- [İNSAN] Etherscan API key → `.env` (yukarıdaki 1. madde)
 - [İNSAN] Faz 5'e geçiş onayı. Ben `docs/VIDEO_SCRIPT.md`'yi (çekim komutlarıyla) ve DoraHacks formuna kopyala-yapıştır metnini hazırlayacağım.
 - [İNSAN] 5 Ara: video çekimi (< 3 dk), YouTube unlisted, repoyu public yapma, DoraHacks submission

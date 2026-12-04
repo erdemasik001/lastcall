@@ -78,7 +78,7 @@ All code uses the **Omni API** (`reactive-lib-omni`), not the legacy API.
 
 ## Live deployment
 
-All contracts are verified on Sourcify (exact match, except Base MockUSDC, which is a partial match).
+All seven contracts are source-verified: on Basescan / Uniscan (Etherscan) for Base and Unichain, and on Sourcify for all of them, including the Lasna RC (exact match).
 
 | Contract | Chain | Address |
 |---|---|---|
