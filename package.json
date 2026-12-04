@@ -14,7 +14,10 @@
     "deploy": "./script/deploy.sh",
     "health": "tsx scripts/health.ts",
     "fund-wallets": "tsx scripts/fund-wallets.ts",
-    "round": "tsx scripts/round.ts"
+    "round": "tsx scripts/round.ts",
+    "latency": "tsx scripts/latency.ts",
+    "sniper": "tsx scripts/sniper.ts",
+    "report": "tsx scripts/report.ts"
   },
   "dependencies": {
     "dotenv": "^18.0.10",

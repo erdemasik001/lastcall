@@ -1,5 +1,6 @@
 import type { Abi, Address, Hex, TransactionReceipt } from 'viem';
 import { CHAINS, publicClient, type ChainKey } from './chains.js';
+import { sleep } from './config.js';
 import { account, walletClient, type Role } from './wallets.js';
 
 export interface WriteParams {
@@ -10,11 +11,32 @@ export interface WriteParams {
   value?: bigint;
 }
 
-/** Sends a contract write without waiting for the receipt. */
+/**
+ * Gas estimate with a short retry on reverts. Load-balanced RPCs (public and Alchemy alike) can route the
+ * estimate to a node that has not yet seen the state our previous receipt confirmed, which looks like a revert.
+ * A genuine revert still throws after ~4 s.
+ */
+async function estimateGas(key: ChainKey, role: Role, p: WriteParams): Promise<bigint> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      return await publicClient(key).estimateContractGas({ ...p, account: account(role) } as any);
+    } catch (e) {
+      if (attempt >= 10 || !/revert/i.test((e as Error).message)) throw e;
+      await sleep(400);
+    }
+  }
+}
+
+/**
+ * Sends a contract write without waiting for the receipt. Gas is estimated first and passed explicitly, so a
+ * failed estimate never consumes a nonce from viem's nonceManager (which would leave a gap and a stuck tx).
+ */
 export async function sendWrite(key: ChainKey, role: Role, p: WriteParams): Promise<Hex> {
+  const gas = ((await estimateGas(key, role, p)) * 13n) / 10n + 10_000n;
   const w = walletClient(key, role);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return w.writeContract({ ...p, chain: CHAINS[key].chain, account: account(role) } as any);
+  return w.writeContract({ ...p, gas, chain: CHAINS[key].chain, account: account(role) } as any);
 }
 
 export async function waitReceipt(key: ChainKey, hash: Hex, what = 'tx'): Promise<TransactionReceipt> {

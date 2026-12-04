@@ -24,6 +24,8 @@ export interface WaitForLogOpts {
   fromBlock: bigint;
   pollMs: number;
   timeoutMs: number;
+  /** Called synchronously the moment a matching log is seen, before any follow-up RPC (e.g. to fire a tx). */
+  onFound?: (log: { txHash: Hex; blockNumber: bigint; args: Record<string, unknown> }) => void;
 }
 
 /**
@@ -71,6 +73,7 @@ export async function waitForLog(o: WaitForLogOpts): Promise<LogHit> {
       const hit = logs.find((l) => !o.match || o.match((l as { args: Record<string, unknown> }).args));
       if (hit) {
         const wallMs = Date.now();
+        o.onFound?.({ txHash: hit.transactionHash!, blockNumber: hit.blockNumber!, args: (hit as { args: Record<string, unknown> }).args });
         const block = await getBlockTimes(o.client, hit.blockNumber!);
         return {
           blockNumber: hit.blockNumber!,
