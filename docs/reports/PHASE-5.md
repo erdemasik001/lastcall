@@ -1,13 +1,14 @@
 # PHASE 5 Raporu — 2026-12-05 00:50 (İstanbul)
 
 ## Durum
-TAMAMLANDI (Claude tarafı). Kalan tek adım İNSAN'da: DoraHacks formunu [SUBMISSION.md](../SUBMISSION.md) ile doldurup submit etmek. Son teslim: 5 Ara 2026, 23:00 İstanbul.
+TAMAMLANDI. DoraHacks'e **LastCall Omni** adıyla submit edildi: https://dorahacks.io/buidl/53266. Son teslim: 5 Ara 2026, 23:00 İstanbul.
 
 ## Kabul kriterleri
 - [x] **Video < 3 dk, YouTube'da unlisted:** https://youtu.be/dYHb1saWhfg (2:08, 1080p). Ses yok; İngilizce altyazılar videoya gömülü ve ayrıca `.srt` olarak yüklendi.
 - [x] **Repo public:** https://github.com/erdemasik001/lastcall. Public yapmadan önce git geçmişinin tamamında secret taraması yapıldı (mnemonic, Alchemy key, Etherscan key, `.env`, plan dosyası): 0 eşleşme. Anonim `git clone --recursive` çalışıyor.
 - [x] **Video linki README'de** (üstte ve Links bölümünde) ve SUBMISSION.md'de.
-- [ ] **DoraHacks submission** (İNSAN).
+- [x] **DoraHacks submission:** https://dorahacks.io/buidl/53266, adı **LastCall Omni** (aynı hackathonda "Lastcall" adlı başka bir proje olduğu için). Canlı monitör linki eklendi.
+- [x] **Canlı monitör yayında:** https://lastcall-ten.vercel.app (Vercel, statik build). Açılışta son kayıtlı M2 turunu zincirden oynatıyor; zincir başları canlı.
 
 ## Yapılanlar
 - **`docs/VIDEO_SCRIPT.md`** ve **`docs/SUBMISSION.md`**: storyboard ve kopyala-yapıştır form metni.
@@ -43,6 +44,10 @@ Bu turlar `--no-save` ile koşturuldu. `results/*.csv` ve README'deki istatistik
 - **Blockscout tx detay sayfasında kumar reklamı vardı.** Videoda onun yerine Logs sekmesi gösterildi; decode edilmiş event daha iyi bir kanıt.
 - **M0'da UI kapanışı ~16.5 s gösterdi**, harness 15.7 s ölçtü. Chain-side değer 17 s. Bu yüzden altyazıda sayı verilmedi, "more than 15 seconds" yazıldı.
 
-## Sıradaki adım (İNSAN)
-1. Gizli pencerede repoyu aç; README'nin ve mermaid diyagramının render edildiğini kontrol et.
-2. DoraHacks formunu [SUBMISSION.md](../SUBMISSION.md) ile doldur ve Submit'e bas.
+## Canlı monitör (Vercel) notları
+- `npm run ui:build` statik siteyi `ui-site/`'a üretir. Deploy için `cd ui-site && npx vercel deploy --prod` yeterli.
+- Vercel projesi GitHub'a bağlı **değil**. Bağlıyken her push repo kökünü deploy edip siteyi 404'e düşürmüştü.
+- Public Unichain RPC'si `eth_getLogs`'u sınırlıyor (~16'lık burst, saniyede ~1 yenileniyor). Statik build bu yüzden Unichain'i 1.5 s'de bir sorguluyor.
+
+## Sıradaki adım
+Yok. Jüri değerlendirmesi bekleniyor.

@@ -12,7 +12,7 @@ Son teslim: **5 Ara 2026, 20:00 UTC = 23:00 İstanbul**. İç hedef: **20:00 İs
    gh repo edit erdemasik001/lastcall --visibility public --accept-visibility-change-consequences
    ```
 5. [ ] Gizli bir tarayıcı penceresinde https://github.com/erdemasik001/lastcall aç. README'nin göründüğünü ve mermaid diyagramlarının render edildiğini kontrol et.
-6. [ ] DoraHacks formunu aşağıdaki alanlarla doldur ve **Submit**'e bas.
+6. [x] DoraHacks formu dolduruldu ve submit edildi: https://dorahacks.io/buidl/53266 (BUIDL adı **LastCall Omni**; canlı monitör linki eklendi).
 
 ---
 
@@ -20,8 +20,9 @@ Son teslim: **5 Ara 2026, 20:00 UTC = 23:00 İstanbul**. İç hedef: **20:00 İs
 
 **BUIDL name**
 ```
-LastCall
+LastCall Omni
 ```
+DoraHacks'te başka bir takımın "Lastcall" adlı projesi olduğu için gönderimde bu ad kullanıldı. Repo ve ürün adı LastCall olarak kaldı.
 
 **Track**
 ```
