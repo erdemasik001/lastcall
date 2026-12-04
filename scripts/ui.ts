@@ -2,8 +2,10 @@
  * LastCall live monitor (plan Stretch S2). Bundles ui/src/main.ts with esbuild and serves ui/ on localhost.
  *
  *   /rpc/{base,uni,lasna}  JSON-RPC proxy to the RPC URLs in .env, so API keys never reach the browser
- *   /api/config            deployments + the public addresses of Alice / Bob / Sniper (labels only)
- *   /api/results           latency + ablation summary computed from results/*.csv
+ *   /config.json           deployments, role labels, RPC paths and a recorded round to show when idle
+ *   /results.json          latency + ablation summary computed from results/*.csv
+ *
+ * `npm run ui:build` produces the same page as a static site that talks to public RPCs directly.
  *
  * Usage: npm run ui  →  http://localhost:5173   (open it, then run `npm run round` or `npm run sniper` in another terminal)
  */
@@ -13,10 +15,7 @@ import { createServer, type IncomingMessage } from 'node:http';
 import { extname, join, normalize, resolve } from 'node:path';
 import { CHAINS } from './lib/chains.js';
 import { ROOT } from './lib/config.js';
-import { readCsv } from './lib/csv.js';
-import { loadDeployments } from './lib/deployments.js';
-import { percentile } from './lib/market.js';
-import { account, ROLES, type Role } from './lib/wallets.js';
+import { uiConfig, uiResults } from './lib/ui-data.js';
 
 const PORT = Number(process.env.UI_PORT ?? 5173);
 const UI = resolve(ROOT, 'ui');
@@ -45,49 +44,8 @@ function body(req: IncomingMessage): Promise<Buffer> {
   });
 }
 
-function config() {
-  const roles: Record<string, string> = {};
-  for (const r of Object.keys(ROLES) as Role[]) if (r !== 'deployer') roles[account(r).address.toLowerCase()] = r;
-  return { deployments: loadDeployments(), roles };
-}
-
-function results() {
-  const lat = readCsv('results/latency.csv').filter((r) => r.window_wall_ms !== '');
-  const num = (rows: Record<string, string>[], k: string) => rows.map((r) => Number(r[k])).filter(Number.isFinite);
-  const stat = (rows: Record<string, string>[], k: string) => {
-    const v = num(rows, k);
-    return { p50: percentile(v, 50), p95: percentile(v, 95), max: v.length ? Math.max(...v) : NaN, n: v.length };
-  };
-  const latency = Object.fromEntries(
-    ['SUSPEND', 'RESOLVE'].map((k) => {
-      const rows = lat.filter((r) => r.kind === k);
-      return [k, { wallMs: stat(rows, 'window_wall_ms'), chainS: stat(rows, 'window_chain_s'), exposed: stat(rows, 'exposed_blocks') }];
-    }),
-  );
-  const all = num(lat, 'window_wall_ms');
-  const B = 250;
-  const lo = all.length ? Math.floor(Math.min(...all) / B) * B : 0;
-  const hi = all.length ? Math.floor(Math.max(...all) / B) * B : 0;
-  const histogram: { from: number; count: number }[] = [];
-  for (let b = lo; b <= hi; b += B) histogram.push({ from: b, count: all.filter((x) => x >= b && x < b + B).length });
-  const ablation = ['M0', 'M1', 'M2'].map((mode) => {
-    const rows = readCsv(`results/sniper-${mode}.csv`);
-    const n = rows.length || 1;
-    const mean = (k: string) => num(rows, k).reduce((a, b) => a + b, 0) / n;
-    return {
-      mode,
-      rounds: rows.length,
-      included: rows.filter((r) => r.sniper_included === 'true').length,
-      voided: rows.filter((r) => r.sniper_voided === 'true').length,
-      sniperPnl: mean('sniper_pnl'),
-      alicePnl: mean('alice_pnl'),
-      windowP50: percentile(num(rows, 'window_wall_ms'), 50),
-    };
-  });
-  return { loops: all.length, latency, histogram, ablation };
-}
-
 async function main() {
+  const cfg = JSON.stringify(await uiConfig({ base: 'rpc/base', uni: 'rpc/uni', lasna: 'rpc/lasna' }));
   await build({
     entryPoints: [join(UI, 'src/main.ts')],
     bundle: true,
@@ -109,9 +67,9 @@ async function main() {
         res.end(Buffer.from(await r.arrayBuffer()));
         return;
       }
-      if (url.pathname === '/api/config' || url.pathname === '/api/results') {
+      if (url.pathname === '/config.json' || url.pathname === '/results.json') {
         res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-        res.end(JSON.stringify(url.pathname === '/api/config' ? config() : results()));
+        res.end(url.pathname === '/config.json' ? cfg : JSON.stringify(uiResults()));
         return;
       }
       const rel = url.pathname === '/' ? 'index.html' : normalize(url.pathname).replace(/^[/\\]+/, '');

@@ -18,7 +18,8 @@
     "latency": "tsx scripts/latency.ts",
     "sniper": "tsx scripts/sniper.ts",
     "report": "tsx scripts/report.ts",
-    "ui": "tsx scripts/ui.ts"
+    "ui": "tsx scripts/ui.ts",
+    "ui:build": "tsx scripts/ui-build.ts"
   },
   "dependencies": {
     "dotenv": "^18.0.10",

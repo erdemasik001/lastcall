@@ -59,6 +59,10 @@ const pinned = new URLSearchParams(location.search).get('id') as Hex | null;
 let current: Hex | null = pinned;
 let roles: Record<string, string> = {};
 let results: Results | null = null;
+interface Featured { id: Hex; mode: string; windowMs: number; ranges: Record<ChainKey, [string, string]> }
+/** A recorded LastCall round, replayed from chain logs so the page isn't empty when nothing is running. */
+let featured: Featured | null = null;
+let replaying = false;
 
 function market(id: Hex): Market {
   let m = markets.get(id);
@@ -70,9 +74,10 @@ function market(id: Hex): Market {
 }
 
 // ---------- chain access ----------
+// RPC URLs come from config.json: the dev server's /rpc proxy, or public endpoints on the static site.
 // cacheTime 0: viem otherwise caches getBlockNumber for 4 s, which would hold toBlock (and every event) seconds behind.
-const client = (k: ChainKey) => createPublicClient({ cacheTime: 0, transport: http(`${location.origin}/rpc/${k}`, { retryCount: 1 }) }) as PublicClient;
-const clients: Record<ChainKey, PublicClient> = { base: client('base'), uni: client('uni'), lasna: client('lasna') };
+const client = (url: string) => createPublicClient({ cacheTime: 0, transport: http(new URL(url, location.href).href, { retryCount: 1 }) }) as PublicClient;
+let clients: Record<ChainKey, PublicClient>;
 
 interface Source {
   key: ChainKey;
@@ -104,6 +109,30 @@ async function poll(src: Source) {
   src.from = latest + 1n;
 }
 
+/** Block time in ms: Base RPCs expose timestampMs, the other chains have 1 s timestamps. */
+async function blockMs(key: ChainKey, n: bigint): Promise<number> {
+  const b = (await clients[key].request({ method: 'eth_getBlockByNumber', params: [`0x${n.toString(16)}`, false] } as never)) as {
+    timestamp: string;
+    timestampMs?: string;
+  };
+  return b.timestampMs ? Number(BigInt(b.timestampMs)) : Number(BigInt(b.timestamp)) * 1000;
+}
+
+/** Loads the recorded round's logs once, stamping each with its block time instead of "now". */
+async function replay(src: Source, f: Featured) {
+  const [lo, hi] = f.ranges[src.key].map(BigInt);
+  const logs: Log[] = [];
+  for (let b = lo; b <= hi; b += CHUNK[src.key]) {
+    const t = b + CHUNK[src.key] - 1n < hi ? b + CHUNK[src.key] - 1n : hi;
+    logs.push(...((await clients[src.key].getLogs({ address: src.addresses, fromBlock: b, toBlock: t })) as Log[]));
+  }
+  for (const l of logs) seenLogs.add(`${src.key}:${l.transactionHash}:${l.logIndex}`);
+  const decoded = parseEventLogs({ abi: src.abi, logs, strict: false }) as unknown as DecodedLog[];
+  const times = new Map<bigint, number>();
+  await Promise.all([...new Set(decoded.map((l) => l.blockNumber))].map(async (n) => times.set(n, await blockMs(src.key, n))));
+  for (const l of decoded) handle(src.key, l, times.get(l.blockNumber));
+}
+
 interface DecodedLog {
   eventName: string;
   args: Record<string, unknown>;
@@ -112,15 +141,17 @@ interface DecodedLog {
   address: Hex;
 }
 
-function handle(key: ChainKey, l: DecodedLog) {
+/** `at` is the log's block time in ms for replayed logs; live logs use the moment this page saw them. */
+function handle(key: ChainKey, l: DecodedLog, at?: number) {
   const a = l.args;
-  const base: Seen = { tx: l.transactionHash, block: l.blockNumber, seen: Date.now() };
+  const base: Seen = { tx: l.transactionHash, block: l.blockNumber, seen: at ?? Date.now() };
   const n = (x: unknown) => Number(x);
   if (key === 'base' && l.eventName === 'Reported') {
     const m = market(a.marketId as Hex);
     if (m.reports.has(n(a.kind))) return;
-    const rep: Report = { ...base, outcome: n(a.outcome), at: n(a.at) };
+    const rep: Report = { ...base, outcome: n(a.outcome), at: n(a.at), tsMs: at };
     m.reports.set(n(a.kind), rep);
+    if (at !== undefined) return;
     // The whistle time is the Base block's own ms timestamp, not when this page happened to see the log.
     clients.base
       .request({ method: 'eth_getBlockByNumber', params: [`0x${l.blockNumber.toString(16)}`, false] } as never)
@@ -132,8 +163,9 @@ function handle(key: ChainKey, l: DecodedLog) {
     if (n(a.targetChainId) !== 1301) return;
     const m = market(a.marketId as Hex);
     if (m.relayed.has(n(a.kind))) return;
-    const rel: Seen & { blockTs?: number } = { ...base };
+    const rel: Seen & { blockTs?: number } = { ...base, blockTs: at === undefined ? undefined : Math.floor(at / 1000) };
     m.relayed.set(n(a.kind), rel);
+    if (at !== undefined) return;
     clients.lasna.getBlock({ blockNumber: l.blockNumber }).then((b) => (rel.blockTs = Number(b.timestamp)), () => {});
   } else if (key === 'uni') {
     const m = market(a.id as Hex);
@@ -156,6 +188,10 @@ function handle(key: ChainKey, l: DecodedLog) {
         const remote = Boolean(a.remote);
         const close: Close = { ...base, kind, remote, keeper: !remote, outcome: a.outcome === undefined ? undefined : n(a.outcome) };
         m.closes.set(kind, close);
+        if (at !== undefined) {
+          close.blockTs = Math.floor(at / 1000);
+          break;
+        }
         clients.uni.getBlock({ blockNumber: l.blockNumber }).then((b) => (close.blockTs = Number(b.timestamp)), () => {});
         break;
       }
@@ -222,8 +258,11 @@ function hero(m: Market | undefined) {
        <span class="tag">home <b>Base</b> → mirror <b>Unichain</b></span>
        <span class="tag">delta <b>${m.delta}s</b></span>
        <span class="tag ${m.voidEnabled ? 'good' : 'bad'}">void ${m.voidEnabled ? 'ON' : 'OFF'}</span>
-       <span class="tag ${m.voidEnabled ? 'good' : v!.mode.startsWith('No') ? 'bad' : 'warn'}">${esc(v!.mode)}</span>`
-    : `<span class="tag">waiting for a market… run <b class="mono">npm run round</b></span>`;
+       <span class="tag ${m.voidEnabled ? 'good' : v!.mode.startsWith('No') ? 'bad' : 'warn'}">${esc(v!.mode)}</span>
+       ${isReplay(m) ? `<span class="tag">recorded round · ${new Date(whistleMs(v!.whistle!)).toISOString().slice(0, 16).replace('T', ' ')} UTC · run <b class="mono">npm run sniper</b> to see one live</span>` : ''}`
+    : replaying
+      ? `<span class="tag">loading the last recorded LastCall round from chain…</span>`
+      : `<span class="tag">waiting for a market… run <b class="mono">npm run round</b></span>`;
   return `<section class="container hero">
     <div>
       <span class="eyebrow">Every second counts · Reactive Omni</span>
@@ -390,6 +429,8 @@ function render() {
   tickClock();
 }
 
+const isReplay = (m: Market) => featured !== null && m.id.toLowerCase() === featured.id.toLowerCase() && !!view(m).whistle;
+
 /** The big clock: counts live while the home chain has reported and the mirror is still open. */
 function tickClock() {
   const el = document.getElementById('clock');
@@ -412,7 +453,9 @@ function tickClock() {
     secs = Math.max(0, v.close.seen - whistleMs(v.whistle)) / 1000;
     label.textContent = v.close.keeper ? 'Closed by a keeper after' : 'Closed by Reactive after';
     const chain = v.close.blockTs !== undefined ? ` · ${v.close.blockTs - v.whistle.at} s chain-side` : '';
-    note.textContent = v.close.keeper ? `Without Reactive the mirror stayed open${chain}.` : `Base → Lasna → Unichain${chain}`;
+    note.textContent = v.close.keeper
+      ? `Without Reactive the mirror stayed open${chain}.`
+      : `Base → Lasna → Unichain${chain}${isReplay(m!) ? ' · recorded round' : ''}`;
   } else {
     label.textContent = 'Stale window';
     note.textContent = m ? 'Market open on both chains. Waiting for the oracle on Base.' : 'Waiting for a market.';
@@ -424,17 +467,36 @@ function tickClock() {
 
 // ---------- boot ----------
 async function boot() {
-  const cfg = (await (await fetch('/api/config')).json()) as {
+  const cfg = (await (await fetch('config.json')).json()) as {
     deployments: { baseSepolia: { oracle: Hex }; unichainSepolia: { market: Hex }; lasna: { reactive: Hex } };
     roles: Record<string, string>;
+    rpc: Record<ChainKey, string>;
+    featured: Featured | null;
   };
   roles = cfg.roles;
-  fetch('/api/results').then((r) => r.json()).then((r) => ((results = r as Results), render()), () => {});
+  clients = { base: client(cfg.rpc.base), uni: client(cfg.rpc.uni), lasna: client(cfg.rpc.lasna) };
+  fetch('results.json').then((r) => r.json()).then((r) => ((results = r as Results), render()), () => {});
   const sources: Source[] = [
     { key: 'base', addresses: [cfg.deployments.baseSepolia.oracle], abi: oracleAbi, from: null },
     { key: 'lasna', addresses: [cfg.deployments.lasna.reactive], abi: rcAbi, from: null },
     { key: 'uni', addresses: [cfg.deployments.unichainSepolia.market], abi: marketAbi, from: null },
   ];
+  const f = cfg.featured;
+  if (f && (!pinned || pinned.toLowerCase() === f.id.toLowerCase())) {
+    replaying = true;
+    Promise.all(sources.map((src) => replay(src, f)))
+      .then(() => {
+        const m = markets.get(f.id);
+        const w = m && view(m).whistle;
+        const c = m && view(m).close;
+        // Unichain timestamps are whole seconds; use the harness's measured wall-clock window for this round.
+        if (w && c && w.tsMs !== undefined) c.seen = w.tsMs + f.windowMs;
+        featured = f;
+      }, () => {
+        /* replay is a nicety: the live view still works without it */
+      })
+      .finally(() => ((replaying = false), render()));
+  }
   for (const s of sources) {
     const loop = async () => {
       try {

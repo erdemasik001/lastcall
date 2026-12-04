@@ -1,0 +1,48 @@
+/**
+ * Builds the live monitor as a static site in ui-site/ (deployed to GitHub Pages). The page reads the chains
+ * through public RPC endpoints, so no key is involved:
+ *
+ *   npm run ui:build   →  ui-site/{index.html, style.css, dist/app.js, config.json, results.json}
+ *
+ * Override the endpoints with UI_PUBLIC_{BASE,UNI,LASNA}_RPC if needed.
+ */
+import { build } from 'esbuild';
+import { copyFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { ROOT } from './lib/config.js';
+import { uiConfig, uiResults } from './lib/ui-data.js';
+
+const UI = resolve(ROOT, 'ui');
+const OUT = resolve(ROOT, 'ui-site');
+const RPC = {
+  base: process.env.UI_PUBLIC_BASE_RPC || 'https://sepolia.base.org',
+  uni: process.env.UI_PUBLIC_UNI_RPC || 'https://sepolia.unichain.org',
+  lasna: process.env.UI_PUBLIC_LASNA_RPC || 'https://lasna-rpc.rnk.dev/',
+};
+
+async function main() {
+  rmSync(OUT, { recursive: true, force: true });
+  mkdirSync(join(OUT, 'dist'), { recursive: true });
+  await build({
+    entryPoints: [join(UI, 'src/main.ts')],
+    bundle: true,
+    format: 'esm',
+    target: 'es2022',
+    minify: true,
+    outfile: join(OUT, 'dist/app.js'),
+    logLevel: 'warning',
+  });
+  copyFileSync(join(UI, 'index.html'), join(OUT, 'index.html'));
+  copyFileSync(join(UI, 'style.css'), join(OUT, 'style.css'));
+  const cfg = await uiConfig(RPC);
+  writeFileSync(join(OUT, 'config.json'), JSON.stringify(cfg, null, 1));
+  writeFileSync(join(OUT, 'results.json'), JSON.stringify(uiResults(), null, 1));
+  writeFileSync(join(OUT, '.nojekyll'), '');
+  console.log(`built ${OUT}`);
+  console.log(`featured round: ${cfg.featured ? `${cfg.featured.id} (${cfg.featured.mode}, ${cfg.featured.windowMs} ms)` : 'none'}`);
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});
