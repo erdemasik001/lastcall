@@ -35,8 +35,10 @@ async function estimateGas(key: ChainKey, role: Role, p: WriteParams): Promise<b
 export async function sendWrite(key: ChainKey, role: Role, p: WriteParams): Promise<Hex> {
   const gas = ((await estimateGas(key, role, p)) * 13n) / 10n + 10_000n;
   const w = walletClient(key, role);
+  // Lasna's RPC sometimes suggests a 0 priority fee, which the node then rejects ("gas tip cap 0, minimum needed 1").
+  const tip = key === 'lasna' ? { maxPriorityFeePerGas: 1_000_000_000n } : {};
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return w.writeContract({ ...p, gas, chain: CHAINS[key].chain, account: account(role) } as any);
+  return w.writeContract({ ...p, ...tip, gas, chain: CHAINS[key].chain, account: account(role) } as any);
 }
 
 export async function waitReceipt(key: ChainKey, hash: Hex, what = 'tx'): Promise<TransactionReceipt> {
