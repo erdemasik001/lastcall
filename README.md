@@ -4,6 +4,8 @@
 
 Built for the Reactive Omni Buildathon, track **Every Second Counts**. It runs live on Base Sepolia, Unichain Sepolia and Reactive Lasna.
 
+▶ **[Demo video (2 min)](https://youtu.be/dYHb1saWhfg)**: a sniper beats the keeper, then LastCall voids the same snipe, live on testnet.
+
 | | |
 |---|---|
 | Full loop (Base oracle → Lasna → Unichain mirror closed) | **p50 2.0 s · p95 2.7 s** wall-clock, 2 s chain-side, 100/100 loops delivered |
@@ -248,6 +250,6 @@ docs/reports/   phase reports with on-chain evidence
 
 ## Links
 
-- Demo video: *(added at submission)*
+- Demo video (2 min, English subtitles): https://youtu.be/dYHb1saWhfg
 - Team: [erdemasik001](https://github.com/erdemasik001), YTÜ Blockchain Club
 - License: [MIT](LICENSE)

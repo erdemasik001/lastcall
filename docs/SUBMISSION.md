@@ -5,9 +5,9 @@ Son teslim: **5 Ara 2026, 20:00 UTC = 23:00 İstanbul**. İç hedef: **20:00 İs
 ## Gönderim öncesi sıra (İNSAN)
 
 1. [x] ~~Alchemy key'ini yenile~~: atlandı (kullanıcı kararı). Key hiçbir commit'te yok; sadece yerel `.env`'de.
-2. [ ] Videoyu çek ve YouTube'a **unlisted** yükle ([VIDEO_SCRIPT.md](VIDEO_SCRIPT.md)).
-3. [ ] Video linkini bana ver; README'ye ekleyip pushlayayım.
-4. [ ] **Repoyu public yap:**
+2. [x] Videoyu çek ve YouTube'a **unlisted** yükle ([VIDEO_SCRIPT.md](VIDEO_SCRIPT.md)).
+3. [x] Video linki README'ye eklendi: https://youtu.be/dYHb1saWhfg
+4. [x] **Repoyu public yap:**
    ```bash
    gh repo edit erdemasik001/lastcall --visibility public --accept-visibility-change-consequences
    ```
@@ -45,7 +45,7 @@ https://github.com/erdemasik001/lastcall
 
 **Demo video**
 ```
-<YouTube unlisted link>
+https://youtu.be/dYHb1saWhfg
 ```
 
 **License:** MIT
